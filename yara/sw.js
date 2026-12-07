@@ -1,4 +1,4 @@
-var CACHE = 'yara-ledger-v1';
+var CACHE = 'yara-ledger-v2';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', function(e){

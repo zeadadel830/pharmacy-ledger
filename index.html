@@ -203,6 +203,8 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     <div class="rep-actions">
       <button type="button" class="tool-btn" id="pdfBtn">تصدير PDF<span>ملف على الجهاز</span></button>
       <button type="button" class="tool-btn" id="shareBtn">مشاركة PDF<span>واتساب / درايف / فيسبوك</span></button>
+      <button type="button" class="tool-btn" id="xlsxBtn">تصدير Excel<span>يفتح على الآيفون والإكسل</span></button>
+      <button type="button" class="tool-btn" id="xlsxShareBtn">مشاركة Excel<span>واتساب / إيميل / درايف</span></button>
     </div>
   </div>
 </div>
@@ -222,6 +224,240 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 </div>
 
 <div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- readable exports: Excel (.xlsx) + print-ready PDF header ---------------- */
+(function(){
+  var CRC = (function(){ var t = new Uint32Array(256); for(var n = 0; n < 256; n++){ var c = n; for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
+  function crc32(b){ var c = 0xFFFFFFFF; for(var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function utf8(s){ return new TextEncoder().encode(s); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function colName(n){ var s = ''; while(n > 0){ var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+  function num(v){ return Math.round((Number(v) || 0) * 100) / 100; }
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+  function fmtDate(iso){ var p = String(iso || '').split('-'); return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : String(iso || ''); }
+
+  function zipStore(files){
+    var chunks = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() / 2 | 0)) & 0xFFFF;
+    var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+    files.forEach(function(f){
+      var nameBytes = utf8(f.name), data = f.data, crc = crc32(data);
+      var lh = new Uint8Array(30 + nameBytes.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+      dv.setUint16(8, 0, true); dv.setUint16(10, dosTime, true); dv.setUint16(12, dosDate, true);
+      dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+      dv.setUint16(26, nameBytes.length, true); dv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+      chunks.push(lh, data);
+      var cd = new Uint8Array(46 + nameBytes.length), dv2 = new DataView(cd.buffer);
+      dv2.setUint32(0, 0x02014b50, true); dv2.setUint16(4, 20, true); dv2.setUint16(6, 20, true);
+      dv2.setUint16(8, 0x0800, true); dv2.setUint16(10, 0, true); dv2.setUint16(12, dosTime, true);
+      dv2.setUint16(14, dosDate, true); dv2.setUint32(16, crc, true); dv2.setUint32(20, data.length, true);
+      dv2.setUint32(24, data.length, true); dv2.setUint16(28, nameBytes.length, true);
+      dv2.setUint16(30, 0, true); dv2.setUint16(32, 0, true); dv2.setUint16(34, 0, true);
+      dv2.setUint16(36, 0, true); dv2.setUint32(38, 0, true); dv2.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      central.push(cd);
+      offset += lh.length + data.length;
+    });
+    var cdStart = offset, cdSize = 0;
+    central.forEach(function(c){ cdSize += c.length; });
+    var eocd = new Uint8Array(22), dv3 = new DataView(eocd.buffer);
+    dv3.setUint32(0, 0x06054b50, true); dv3.setUint16(8, files.length, true); dv3.setUint16(10, files.length, true);
+    dv3.setUint32(12, cdSize, true); dv3.setUint32(16, cdStart, true);
+    return new Blob(chunks.concat(central, [eocd]), {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+
+  var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+    + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+    + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="3">'
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '</cellXfs>'
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    + '</styleSheet>';
+
+  var CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    + '</Types>';
+
+  var ROOT_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    + '</Relationships>';
+
+  var WORKBOOK = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + '<sheets><sheet name="الحركات" sheetId="1" r:id="rId1"/></sheets></workbook>';
+
+  var WB_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+    + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    + '</Relationships>';
+
+  function cellXml(ref, cell){
+    var s = cell.b ? ' s="1"' : (cell.nf ? ' s="2"' : '');
+    if(typeof cell.v === 'number' && isFinite(cell.v)) return '<c r="' + ref + '"' + s + '><v>' + cell.v + '</v></c>';
+    var t = String(cell.v == null ? '' : cell.v);
+    if(!t) return '';
+    return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(t) + '</t></is></c>';
+  }
+  function normCell(c){
+    if(c === null || c === undefined) return null;
+    if(typeof c === 'object') return c;
+    if(typeof c === 'number') return {v: c};
+    return {v: String(c)};
+  }
+  function sheetXml(rows, widths){
+    var body = rows.map(function(row, ri){
+      var cells = (row || []).map(function(c, ci){
+        var cell = normCell(c);
+        if(!cell) return '';
+        return cellXml(colName(ci + 1) + (ri + 1), cell);
+      }).join('');
+      return cells ? '<row r="' + (ri + 1) + '">' + cells + '</row>' : '';
+    }).join('');
+    var cols = (widths || []).map(function(w, i){ return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0"/></sheetViews>'
+      + '<sheetFormatPr defaultRowHeight="18"/>'
+      + (cols ? '<cols>' + cols + '</cols>' : '')
+      + '<sheetData>' + body + '</sheetData></worksheet>';
+  }
+
+  function buildXlsx(opts){
+    var rows = opts.rows || [], meta = opts.meta || {}, label = opts.typeLabel || {};
+    var months = opts.months || [], totalsOf = opts.totalsOf;
+    var sheet = [];
+    var t = meta.totals || totalsOf(rows);
+    sheet.push([{v: meta.pharmacy || 'حسابات الصيدلية', b: true}]);
+    sheet.push([{v: 'الفترة: من ' + fmtDate(meta.from) + ' لـ ' + fmtDate(meta.to)}]);
+    sheet.push([]);
+    sheet.push([{v: 'التاريخ', b: true}, {v: 'النوع', b: true}, {v: 'البيان', b: true}, {v: 'وارد', b: true}, {v: 'خارج', b: true}]);
+    rows.forEach(function(e){
+      var amount = num(e.amount);
+      sheet.push([fmtDate(e.date), label[e.type] || e.type, (e.note || '').trim(),
+        e.type === 'sale' ? {v: amount, nf: true} : '', e.type === 'sale' ? '' : {v: amount, nf: true}]);
+    });
+    if(!rows.length) sheet.push([{v: 'مفيش حركات في الفترة دي'}]);
+    sheet.push([]);
+    sheet.push([{v: 'الإجماليات', b: true}]);
+    sheet.push([{v: 'إجمالي المبيعات', b: true}, {v: num(t.sales), b: true, nf: true}]);
+    sheet.push([{v: 'إجمالي المشتريات', b: true}, {v: num(t.purchases), b: true, nf: true}]);
+    sheet.push([{v: 'إجمالي المصروفات', b: true}, {v: num(t.expenses), b: true, nf: true}]);
+    sheet.push([{v: 'مشتريات + مصروفات', b: true}, {v: num(t.out), b: true, nf: true}]);
+    sheet.push([{v: 'الباقي في الخزنة', b: true}, {v: num(t.net), b: true, nf: true}]);
+    sheet.push([{v: 'عدد الحركات', b: true}, {v: rows.length}]);
+
+    var byDay = {}, byMonth = {};
+    rows.forEach(function(e){
+      (byDay[e.date] = byDay[e.date] || []).push(e);
+      var mk = String(e.date || '').slice(0, 7);
+      (byMonth[mk] = byMonth[mk] || []).push(e);
+    });
+    sheet.push([]);
+    sheet.push([{v: 'إجمالي كل يوم', b: true}]);
+    sheet.push([{v: 'التاريخ', b: true}, {v: 'مبيعات', b: true}, {v: 'مشتريات', b: true}, {v: 'مصروفات', b: true}, {v: 'الصافي', b: true}]);
+    Object.keys(byDay).sort().forEach(function(d){
+      var x = totalsOf(byDay[d]);
+      sheet.push([fmtDate(d), {v: num(x.sales), nf: true}, {v: num(x.purchases), nf: true}, {v: num(x.expenses), nf: true}, {v: num(x.net), nf: true}]);
+    });
+    sheet.push([]);
+    sheet.push([{v: 'إجمالي كل شهر', b: true}]);
+    sheet.push([{v: 'الشهر', b: true}, {v: 'مبيعات', b: true}, {v: 'مشتريات', b: true}, {v: 'مصروفات', b: true}, {v: 'الصافي', b: true}]);
+    Object.keys(byMonth).sort().forEach(function(mk){
+      var x = totalsOf(byMonth[mk]);
+      var p = mk.split('-');
+      var name = (p.length === 2 ? (months[Number(p[1]) - 1] || mk) + ' ' + p[0] : mk);
+      sheet.push([name, {v: num(x.sales), nf: true}, {v: num(x.purchases), nf: true}, {v: num(x.expenses), nf: true}, {v: num(x.net), nf: true}]);
+    });
+
+    return zipStore([
+      {name: '[Content_Types].xml', data: utf8(CONTENT_TYPES)},
+      {name: '_rels/.rels', data: utf8(ROOT_RELS)},
+      {name: 'xl/workbook.xml', data: utf8(WORKBOOK)},
+      {name: 'xl/_rels/workbook.xml.rels', data: utf8(WB_RELS)},
+      {name: 'xl/styles.xml', data: utf8(STYLES)},
+      {name: 'xl/worksheets/sheet1.xml', data: utf8(sheetXml(sheet, [16, 12, 34, 14, 14]))}
+    ]);
+  }
+
+  window.ExportKit = {buildXlsx: buildXlsx, fmtDate: fmtDate};
+
+  window.installExports = function(cfg){
+    var logo = new Image();
+    logo.onload = function(){ window.__pdfLogo = logo; };
+    logo.src = (cfg.photo && cfg.photo()) || 'icon-192.png';
+    window.__pdfTitle = cfg.pharmacyName();
+
+    function download(blob, name){
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 6000);
+    }
+    function share(blob, name){
+      var file = null;
+      try { file = new File([blob], name, {type: blob.type}); } catch(e){ file = null; }
+      if(file && navigator.share && navigator.canShare && navigator.canShare({files: [file]})){
+        navigator.share({files: [file], title: name}).catch(function(err){
+          if(err && err.name === 'AbortError') return;
+          download(blob, name); cfg.toast('المشاركة مش متاحة — الملف اتحمّل');
+        });
+      } else {
+        download(blob, name);
+        cfg.toast('المشاركة مش مدعومة هنا — الملف اتحمّل، ابعته من تطبيق الملفات');
+      }
+    }
+    function current(){
+      var r = cfg.getRange();
+      if(!r) return null;
+      return r;
+    }
+    function makeXlsx(){
+      var r = current();
+      if(!r) return null;
+      var name = 'حسابات-الصيدلية-' + r.from + '-' + r.to + '.xlsx';
+      var blob = buildXlsx({
+        rows: r.rows, meta: {pharmacy: cfg.pharmacyName(), from: r.from, to: r.to, totals: r.totals},
+        typeLabel: cfg.typeLabel, months: cfg.months, totalsOf: cfg.totalsOf
+      });
+      window.__lastExport = {kind: 'xlsx', name: name, size: blob.size};
+      return {blob: blob, name: name};
+    }
+    var xb = document.getElementById('xlsxBtn');
+    if(xb) xb.addEventListener('click', function(){
+      var f = makeXlsx();
+      if(!f){ cfg.toast('اختار الفترة الأول'); return; }
+      download(f.blob, f.name); cfg.toast('ملف الإكسل اتصدّر');
+    });
+    var xs = document.getElementById('xlsxShareBtn');
+    if(xs) xs.addEventListener('click', function(){
+      var f = makeXlsx();
+      if(!f){ cfg.toast('اختار الفترة الأول'); return; }
+      share(f.blob, f.name);
+    });
+    var pb = document.getElementById('pdfBtn');
+    if(pb) pb.addEventListener('click', function(){ window.__pdfTitle = cfg.pharmacyName(); });
+  };
+})();
+</script>
 
 <script>
 (function(){
@@ -629,9 +865,13 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     ctx.direction = 'rtl';
 
     ctx.fillStyle = '#0f766e'; ctx.fillRect(0, 0, W, 172);
+    if(window.__pdfLogo && window.__pdfLogo.complete && window.__pdfLogo.naturalWidth){
+      ctx.save(); rr(ctx, 56, 42, 88, 88, 20); ctx.clip();
+      ctx.drawImage(window.__pdfLogo, 56, 42, 88, 88); ctx.restore();
+    }
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 52px ' + PDF_FONT;
-    ctx.fillText('حسابات الصيدلية', W - 64, 86);
+    ctx.fillText((window.__pdfTitleFn ? window.__pdfTitleFn() : 'حسابات الصيدلية'), W - 64, 86);
     ctx.font = '30px ' + PDF_FONT;
     ctx.fillText(meta.title, W - 64, 136);
 
@@ -789,6 +1029,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 
   document.getElementById('pdfBtn').addEventListener('click', function(){
     var blob = currentPdf();
+    window.__pdfBlob = blob;
     downloadBlob(blob, pdfName());
     toast('الملف اتصدّر');
   });
@@ -808,6 +1049,19 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
       downloadBlob(blob, name);
       toast('المشاركة مش مدعومة هنا — الملف اتحمّل');
     }
+  });
+
+  installExports({
+    getRange: function(){ return lastRange; },
+    totalsOf: totalsOf,
+    typeLabel: TYPE_LABEL,
+    months: MONTHS,
+    pharmacyName: function(){
+      var h = document.querySelector('header h1');
+      return (h && h.textContent.trim()) || 'حسابات الصيدلية';
+    },
+    photo: function(){ try { return photoData; } catch(e){ return null; } },
+    toast: toast
   });
 
   resetForm();
