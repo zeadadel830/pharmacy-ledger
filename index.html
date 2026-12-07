@@ -55,6 +55,17 @@ form{background:var(--card);border:1px solid var(--line);border-radius:18px;padd
 .type-btn[data-type="purchase"][aria-pressed="true"]{color:var(--out);background:var(--out-bg);border-color:var(--out)}
 .type-btn[data-type="expense"][aria-pressed="true"]{color:var(--out);background:var(--out-bg);border-color:var(--out)}
 .field{margin-bottom:8px}
+.daterow{display:grid;grid-template-columns:0.9fr 1.5fr 1.15fr;gap:7px}
+.daterow select{
+  width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 8px;font-size:16px;
+  font-family:inherit;background:#fbfcfd;color:var(--ink);appearance:none;text-align:center;
+}
+.daterow select:focus{outline:none;border-color:var(--brand);background:#fff}
+.daterow select{
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:left 10px center;background-size:11px 7px;
+  padding-left:24px;
+}
 .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
 input[type="number"],input[type="text"],input[type="date"]{
   width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 13px;font-size:18px;
@@ -144,8 +155,12 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     <input id="note" type="text" maxlength="60" placeholder="مثال: وردية الصبح / فاتورة مورد">
   </div>
   <div class="field">
-    <label for="date">التاريخ</label>
-    <input id="date" type="date" required>
+    <label for="dDay">التاريخ (يوم / شهر / سنة)</label>
+    <div class="daterow">
+      <select id="dDay" aria-label="اليوم"></select>
+      <select id="dMonth" aria-label="الشهر"></select>
+      <select id="dYear" aria-label="السنة"></select>
+    </div>
   </div>
   <button class="save" type="submit" id="saveBtn">سجّل الحركة</button>
   <button class="cancel" type="button" id="cancelEdit" hidden>إلغاء التعديل</button>
@@ -266,10 +281,61 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     b.addEventListener('click', function(){ setType(b.getAttribute('data-type')); });
   });
 
+  var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  var dDay = document.getElementById('dDay');
+  var dMonth = document.getElementById('dMonth');
+  var dYear = document.getElementById('dYear');
+
+  function fillSelect(el, items, selected){
+    el.innerHTML = items.map(function(it){
+      var v = String(it.v), lbl = String(it.l);
+      return '<option value="' + v + '"' + (v === String(selected) ? ' selected' : '') + '>' + lbl + '</option>';
+    }).join('');
+  }
+  function daysInMonth(y, m){ return new Date(y, m, 0).getDate(); }
+  function buildDateSelects(){
+    var now = new Date();
+    var years = [];
+    for(var y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) years.push({v:y, l:y});
+    fillSelect(dMonth, MONTHS.map(function(name, i){ return {v:i+1, l:name}; }), now.getMonth() + 1);
+    fillSelect(dYear, years, now.getFullYear());
+    refreshDays(now.getDate());
+  }
+  function refreshDays(selectedDay){
+    var y = Number(dYear.value), m = Number(dMonth.value);
+    var n = daysInMonth(y, m);
+    var days = [];
+    for(var i = 1; i <= n; i++) days.push({v:i, l:i});
+    fillSelect(dDay, days, Math.min(selectedDay || Number(dDay.value) || 1, n));
+  }
+  function setDate(iso){
+    var parts = String(iso || todayISO()).split('-');
+    var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
+    if(!y || !m || !d){ var t = new Date(); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate(); }
+    var yearOpts = Array.prototype.map.call(dYear.options, function(o){ return {v:o.value, l:o.textContent}; });
+    if(!yearOpts.some(function(o){ return Number(o.v) === y; })){
+      yearOpts.push({v:y, l:String(y)});
+      yearOpts.sort(function(a,b){ return Number(a.v) - Number(b.v); });
+      fillSelect(dYear, yearOpts, y);
+    } else {
+      dYear.value = String(y);
+    }
+    dMonth.value = String(m);
+    refreshDays(d);
+  }
+  function getDate(){
+    var y = Number(dYear.value), m = Number(dMonth.value), d = Number(dDay.value);
+    if(!y || !m || !d) return '';
+    return y + '-' + pad(m) + '-' + pad(d);
+  }
+  dMonth.addEventListener('change', function(){ refreshDays(); });
+  dYear.addEventListener('change', function(){ refreshDays(); });
+  buildDateSelects();
+
   function resetForm(){
     state.editingId = null;
     document.getElementById('entryForm').reset();
-    document.getElementById('date').value = todayISO();
+    setDate(todayISO());
     document.getElementById('saveBtn').textContent = 'سجّل الحركة';
     document.getElementById('cancelEdit').hidden = true;
     document.getElementById('editHint').textContent = '';
@@ -281,7 +347,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     var amount = Number(document.getElementById('amount').value);
     if(!amount || amount <= 0){ toast('اكتب المبلغ الأول'); return; }
     var note = document.getElementById('note').value.trim();
-    var date = document.getElementById('date').value || todayISO();
+    var date = getDate() || todayISO();
 
     if(state.editingId){
       state.entries = state.entries.map(function(e){
@@ -310,7 +376,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
       setType(entry.type);
       document.getElementById('amount').value = entry.amount;
       document.getElementById('note').value = entry.note || '';
-      document.getElementById('date').value = entry.date;
+      setDate(entry.date);
       document.getElementById('saveBtn').textContent = 'احفظ التعديل';
       document.getElementById('cancelEdit').hidden = false;
       document.getElementById('editHint').textContent = 'بتعدّل حركة موجودة';
@@ -374,10 +440,9 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1900);
   }
 
-  var days = ['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'];
-  var months = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  var DAY_NAMES = ['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'];
   var now = new Date();
-  document.getElementById('todayLabel').textContent = days[now.getDay()] + ' ' + now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();
+  document.getElementById('todayLabel').textContent = DAY_NAMES[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + ' ' + now.getFullYear();
 
   resetForm();
   render();
