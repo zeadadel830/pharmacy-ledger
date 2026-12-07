@@ -103,6 +103,20 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 .tabs{display:flex;gap:6px;background:#e9eef2;padding:4px;border-radius:12px;margin:14px 0 0}
 .tab{flex:1;border:none;background:transparent;font-family:inherit;font-size:14px;padding:9px;border-radius:9px;color:var(--muted);cursor:pointer;font-weight:600}
 .tab[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.report{display:flex;flex-direction:column;gap:10px}
+.rep-block{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
+.rep-head{font-size:15px;font-weight:700;margin-bottom:8px}
+.rep-sub{font-size:12px;color:var(--muted);margin:6px 2px 4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.stat{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.stat span{font-size:12px;color:var(--muted)}
+.stat b{font-size:17px;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.stat.in b{color:var(--in)}
+.stat.out b{color:var(--out)}
+.stat.net{background:var(--brand);border-color:var(--brand)}
+.stat.net span{color:#c7e7e3}
+.stat.net b{color:#fff}
+.rep-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -155,12 +169,8 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     <input id="note" type="text" maxlength="60" placeholder="مثال: وردية الصبح / فاتورة مورد">
   </div>
   <div class="field">
-    <label for="dDay">التاريخ (يوم / شهر / سنة)</label>
-    <div class="daterow">
-      <select id="dDay" aria-label="اليوم"></select>
-      <select id="dMonth" aria-label="الشهر"></select>
-      <select id="dYear" aria-label="السنة"></select>
-    </div>
+    <label>التاريخ (يوم / شهر / سنة)</label>
+    <div class="daterow" id="dateEntry"></div>
   </div>
   <button class="save" type="submit" id="saveBtn">سجّل الحركة</button>
   <button class="cancel" type="button" id="cancelEdit" hidden>إلغاء التعديل</button>
@@ -172,6 +182,27 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
   <button class="tab" id="tabMonth" role="tab" aria-selected="false">الشهر كله</button>
 </div>
 <ul class="list" id="list"></ul>
+
+<div class="section-title"><span>التقارير</span><span class="hint">من الحركات المسجّلة على الجهاز</span></div>
+<div class="report">
+  <div class="rep-block">
+    <div class="rep-head">يوم معيّن</div>
+    <div class="daterow" id="rpDay"></div>
+    <div class="stats" id="dayStats"></div>
+  </div>
+  <div class="rep-block">
+    <div class="rep-head">مدى تاريخ</div>
+    <div class="rep-sub">من</div>
+    <div class="daterow" id="rpFrom"></div>
+    <div class="rep-sub">لـ</div>
+    <div class="daterow" id="rpTo"></div>
+    <div class="stats" id="rangeStats"></div>
+    <div class="rep-actions">
+      <button type="button" class="tool-btn" id="pdfBtn">تصدير PDF<span>ملف على الجهاز</span></button>
+      <button type="button" class="tool-btn" id="shareBtn">مشاركة PDF<span>واتساب / درايف / فيسبوك</span></button>
+    </div>
+  </div>
+</div>
 
 <div class="tools">
   <button class="tool-btn" id="exportBtn">تصدير نسخة احتياطية<span>ملف على الجهاز</span></button>
@@ -282,9 +313,6 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
   });
 
   var MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-  var dDay = document.getElementById('dDay');
-  var dMonth = document.getElementById('dMonth');
-  var dYear = document.getElementById('dYear');
 
   function fillSelect(el, items, selected){
     el.innerHTML = items.map(function(it){
@@ -293,49 +321,61 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     }).join('');
   }
   function daysInMonth(y, m){ return new Date(y, m, 0).getDate(); }
-  function buildDateSelects(){
+  function firstOfMonthISO(){ var t = new Date(); return t.getFullYear() + '-' + pad(t.getMonth()+1) + '-01'; }
+
+  function DatePicker(rootId, initialISO, onChange){
+    var root = document.getElementById(rootId);
+    root.innerHTML = '<select class="dp-d" aria-label="اليوم"></select>' +
+                     '<select class="dp-m" aria-label="الشهر"></select>' +
+                     '<select class="dp-y" aria-label="السنة"></select>';
+    var dayEl = root.querySelector('.dp-d'), monthEl = root.querySelector('.dp-m'), yearEl = root.querySelector('.dp-y');
     var now = new Date();
     var years = [];
-    for(var y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) years.push({v:y, l:y});
-    fillSelect(dMonth, MONTHS.map(function(name, i){ return {v:i+1, l:name}; }), now.getMonth() + 1);
-    fillSelect(dYear, years, now.getFullYear());
-    refreshDays(now.getDate());
-  }
-  function refreshDays(selectedDay){
-    var y = Number(dYear.value), m = Number(dMonth.value);
-    var n = daysInMonth(y, m);
-    var days = [];
-    for(var i = 1; i <= n; i++) days.push({v:i, l:i});
-    fillSelect(dDay, days, Math.min(selectedDay || Number(dDay.value) || 1, n));
-  }
-  function setDate(iso){
-    var parts = String(iso || todayISO()).split('-');
-    var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
-    if(!y || !m || !d){ var t = new Date(); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate(); }
-    var yearOpts = Array.prototype.map.call(dYear.options, function(o){ return {v:o.value, l:o.textContent}; });
-    if(!yearOpts.some(function(o){ return Number(o.v) === y; })){
-      yearOpts.push({v:y, l:String(y)});
-      yearOpts.sort(function(a,b){ return Number(a.v) - Number(b.v); });
-      fillSelect(dYear, yearOpts, y);
-    } else {
-      dYear.value = String(y);
+    for (var y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) years.push({v:y, l:y});
+    fillSelect(monthEl, MONTHS.map(function(name, i){ return {v:i+1, l:name}; }), now.getMonth() + 1);
+    fillSelect(yearEl, years, now.getFullYear());
+
+    function refreshDays(selectedDay){
+      var y = Number(yearEl.value), m = Number(monthEl.value);
+      var n = daysInMonth(y, m), days = [];
+      for (var i = 1; i <= n; i++) days.push({v:i, l:i});
+      fillSelect(dayEl, days, Math.min(selectedDay || Number(dayEl.value) || 1, n));
     }
-    dMonth.value = String(m);
-    refreshDays(d);
+    function set(iso){
+      var parts = String(iso || todayISO()).split('-');
+      var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]);
+      if(!y || !m || !d){ var t = new Date(); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate(); }
+      var opts = Array.prototype.map.call(yearEl.options, function(o){ return {v:o.value, l:o.textContent}; });
+      if(!opts.some(function(o){ return Number(o.v) === y; })){
+        opts.push({v:y, l:String(y)});
+        opts.sort(function(a,b){ return Number(a.v) - Number(b.v); });
+        fillSelect(yearEl, opts, y);
+      } else {
+        yearEl.value = String(y);
+      }
+      monthEl.value = String(m);
+      refreshDays(d);
+    }
+    function get(){
+      var y = Number(yearEl.value), m = Number(monthEl.value), d = Number(dayEl.value);
+      if(!y || !m || !d) return '';
+      return y + '-' + pad(m) + '-' + pad(d);
+    }
+    function changed(){ refreshDays(); if(onChange) onChange(); }
+    monthEl.addEventListener('change', changed);
+    yearEl.addEventListener('change', changed);
+    dayEl.addEventListener('change', function(){ if(onChange) onChange(); });
+    refreshDays(now.getDate());
+    set(initialISO || todayISO());
+    return {get:get, set:set};
   }
-  function getDate(){
-    var y = Number(dYear.value), m = Number(dMonth.value), d = Number(dDay.value);
-    if(!y || !m || !d) return '';
-    return y + '-' + pad(m) + '-' + pad(d);
-  }
-  dMonth.addEventListener('change', function(){ refreshDays(); });
-  dYear.addEventListener('change', function(){ refreshDays(); });
-  buildDateSelects();
+
+  var dateEntry = DatePicker('dateEntry');
 
   function resetForm(){
     state.editingId = null;
     document.getElementById('entryForm').reset();
-    setDate(todayISO());
+    dateEntry.set(todayISO());
     document.getElementById('saveBtn').textContent = 'سجّل الحركة';
     document.getElementById('cancelEdit').hidden = true;
     document.getElementById('editHint').textContent = '';
@@ -347,7 +387,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
     var amount = Number(document.getElementById('amount').value);
     if(!amount || amount <= 0){ toast('اكتب المبلغ الأول'); return; }
     var note = document.getElementById('note').value.trim();
-    var date = getDate() || todayISO();
+    var date = dateEntry.get() || todayISO();
 
     if(state.editingId){
       state.entries = state.entries.map(function(e){
@@ -376,7 +416,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
       setType(entry.type);
       document.getElementById('amount').value = entry.amount;
       document.getElementById('note').value = entry.note || '';
-      setDate(entry.date);
+      dateEntry.set(entry.date);
       document.getElementById('saveBtn').textContent = 'احفظ التعديل';
       document.getElementById('cancelEdit').hidden = false;
       document.getElementById('editHint').textContent = 'بتعدّل حركة موجودة';
@@ -444,8 +484,269 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
   var now = new Date();
   document.getElementById('todayLabel').textContent = DAY_NAMES[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + ' ' + now.getFullYear();
 
+
+  /* ---------------- reports ---------------- */
+  var lastRange = null;
+  var rpDay  = DatePicker('rpDay', todayISO(), function(){ updateReports(); });
+  var rpFrom = DatePicker('rpFrom', firstOfMonthISO(), function(){ updateReports(); });
+  var rpTo   = DatePicker('rpTo', todayISO(), function(){ updateReports(); });
+
+  function totalsOf(list){
+    var sales = 0, purchases = 0, expenses = 0;
+    list.forEach(function(e){
+      var a = Number(e.amount) || 0;
+      if(e.type === 'sale') sales += a;
+      else if(e.type === 'purchase') purchases += a;
+      else expenses += a;
+    });
+    return {sales: sales, purchases: purchases, expenses: expenses, out: purchases + expenses, net: sales - purchases - expenses};
+  }
+  function statRow(items){
+    return items.map(function(it){
+      return '<div class="stat ' + (it.cls || '') + '"><span>' + it.label + '</span><b>' + it.value + '</b></div>';
+    }).join('');
+  }
+  function signedMoney(n){ return (n < 0 ? '−' : '') + money(Math.abs(n)); }
+
+  function updateReports(){
+    var day = rpDay.get();
+    var dayList = state.entries.filter(function(e){ return e.date === day; });
+    var t = totalsOf(dayList);
+    document.getElementById('dayStats').innerHTML = statRow([
+      {label: 'مبيعات اليوم', value: money(t.sales), cls: 'in'},
+      {label: 'مشتريات اليوم', value: money(t.purchases), cls: 'out'},
+      {label: 'مصروفات اليوم', value: money(t.expenses), cls: 'out'},
+      {label: 'صافي اليوم', value: signedMoney(t.net), cls: 'net'}
+    ]);
+
+    var a = rpFrom.get(), b = rpTo.get();
+    if(a > b){ var tmp = a; a = b; b = tmp; }
+    var list = state.entries.filter(function(e){ return e.date >= a && e.date <= b; })
+      .sort(function(x, y){
+        if(x.date === y.date) return (x.ts || 0) - (y.ts || 0);
+        return x.date < y.date ? -1 : 1;
+      });
+    var rt = totalsOf(list);
+    document.getElementById('rangeStats').innerHTML = statRow([
+      {label: 'إجمالي المبيعات', value: money(rt.sales), cls: 'in'},
+      {label: 'مشتريات + مصروفات', value: money(rt.out), cls: 'out'},
+      {label: 'الباقي في الخزنة', value: signedMoney(rt.net), cls: 'net'},
+      {label: 'عدد الحركات', value: String(list.length), cls: ''}
+    ]);
+    lastRange = {from: a, to: b, rows: list, totals: rt};
+  }
+
+  /* ---------------- PDF ---------------- */
+  var PDF_FONT = '-apple-system, "SF Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
+  function fmtDate(iso){ var p = String(iso).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function longDate(iso){
+    var p = String(iso).split('-');
+    return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
+  }
+  function rr(ctx, x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawPdfPage(ctx, W, H, rows, meta, totals, pageNo, pageCount, isLast){
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    ctx.direction = 'rtl';
+
+    ctx.fillStyle = '#0f766e'; ctx.fillRect(0, 0, W, 172);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 52px ' + PDF_FONT;
+    ctx.fillText('حسابات الصيدلية', W - 64, 86);
+    ctx.font = '30px ' + PDF_FONT;
+    ctx.fillText(meta.title, W - 64, 136);
+
+    var rightEdge = W - 64;
+    var xDate = rightEdge;
+    var xDesc = rightEdge - 190;
+    var xIn = 520;
+    var xOut = 240;
+    var top = 232, rh = 50;
+
+    ctx.fillStyle = '#eef2f5';
+    ctx.fillRect(48, top - 44, W - 96, 52);
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 27px ' + PDF_FONT;
+    ctx.textAlign = 'right';
+    ctx.fillText('التاريخ', xDate, top - 8);
+    ctx.fillText('البيان', xDesc, top - 8);
+    ctx.fillStyle = '#15803d'; ctx.fillText('وارد', xIn, top - 8);
+    ctx.fillStyle = '#b91c1c'; ctx.fillText('خارج', xOut, top - 8);
+
+    var y = top + 34;
+    if(!rows.length){
+      ctx.fillStyle = '#64748b'; ctx.font = '28px ' + PDF_FONT; ctx.textAlign = 'center';
+      ctx.fillText('مفيش حركات مسجّلة في الفترة دي', W / 2, y + 40);
+      y += 90;
+    }
+    rows.forEach(function(e, i){
+      if(i % 2 === 0){ ctx.fillStyle = '#f8fafc'; ctx.fillRect(48, y - 32, W - 96, rh); }
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0f172a'; ctx.font = '26px ' + PDF_FONT;
+      ctx.fillText(fmtDate(e.date), xDate, y);
+      var label = e.note && e.note.trim() ? e.note.trim() : TYPE_LABEL[e.type];
+      ctx.fillStyle = '#334155';
+      var maxW = xDesc - xIn - 40;
+      var text = label;
+      while(ctx.measureText(text).width > maxW && text.length > 4){ text = text.slice(0, -2); }
+      if(text !== label) text = text + '…';
+      ctx.fillText(text, xDesc, y);
+      if(e.type === 'sale'){
+        ctx.fillStyle = '#15803d'; ctx.font = 'bold 26px ' + PDF_FONT;
+        ctx.fillText(money(e.amount), xIn, y);
+      } else {
+        ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 26px ' + PDF_FONT;
+        ctx.fillText(money(e.amount), xOut, y);
+      }
+      ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(48, y + 18); ctx.lineTo(W - 48, y + 18); ctx.stroke();
+      y += rh;
+    });
+
+    if(isLast){
+      var bw = 620, bh = 210;
+      var bx = W - 64 - bw, by = Math.min(y + 46, H - 300);
+      ctx.fillStyle = '#f1f7f6'; ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2;
+      rr(ctx, bx, by, bw, bh, 18); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 28px ' + PDF_FONT;
+      var lx = bx + bw - 28, vx = bx + 210;
+      var ly = by + 52;
+      ctx.fillText('إجمالي المبيعات', lx, ly);
+      ctx.fillStyle = '#15803d'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.sales), vx, ly);
+      ly += 50;
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 28px ' + PDF_FONT;
+      ctx.fillText('إجمالي المشتريات والمصروفات', lx, ly);
+      ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.out), vx, ly);
+      ly += 56;
+      ctx.fillStyle = '#0f766e'; ctx.font = 'bold 32px ' + PDF_FONT;
+      ctx.fillText('الباقي في الخزنة', lx, ly);
+      ctx.fillText(signedMoney(totals.net), vx, ly);
+    }
+
+    ctx.textAlign = 'right'; ctx.fillStyle = '#94a3b8'; ctx.font = '22px ' + PDF_FONT;
+    ctx.fillText('اتعمل من تطبيق حسابات الصيدلية', W - 64, H - 44);
+    ctx.textAlign = 'left';
+    ctx.fillText('صفحة ' + pageNo + ' من ' + pageCount, 64, H - 44);
+  }
+
+  function b64ToBytes(b64){
+    var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+    for(var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function makePdf(jpegs, W, H){
+    var enc = new TextEncoder(), out = [], len = 0, offs = {};
+    function add(x){
+      var b = (typeof x === 'string') ? enc.encode(x) : x;
+      out.push(b); len += b.length;
+    }
+    var n = jpegs.length, objCount = 2 + n * 3;
+    add('%PDF-1.4\n');
+    offs[1] = len;
+    add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    var kids = [];
+    for(var i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+    offs[2] = len;
+    add('2 0 obj\n<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>\nendobj\n');
+    for(var i = 0; i < n; i++){
+      var pn = 3 + i * 3, imn = 4 + i * 3, cn = 5 + i * 3;
+      offs[pn] = len;
+      add(pn + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + imn + ' 0 R >> >> /Contents ' + cn + ' 0 R >>\nendobj\n');
+      var img = jpegs[i];
+      offs[imn] = len;
+      add(imn + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + img.w + ' /Height ' + img.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + img.bytes.length + ' >>\nstream\n');
+      add(img.bytes);
+      add('\nendstream\nendobj\n');
+      var content = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+      offs[cn] = len;
+      add(cn + ' 0 obj\n<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
+    }
+    var xrefPos = len;
+    var xref = 'xref\n0 ' + (objCount + 1) + '\n0000000000 65535 f \n';
+    for(var k = 1; k <= objCount; k++){
+      var off = String(offs[k]);
+      while(off.length < 10) off = '0' + off;
+      xref += off + ' 00000 n \n';
+    }
+    add(xref);
+    add('trailer\n<< /Size ' + (objCount + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+    return new Blob(out, {type: 'application/pdf'});
+  }
+
+  function buildLedgerPdf(rows, meta, totals){
+    var W = 1240, H = 1754, PER = 24;
+    var pages = [];
+    if(!rows.length) pages.push([]);
+    for(var i = 0; i < rows.length; i += PER) pages.push(rows.slice(i, i + PER));
+    var jpegs = [];
+    for(var p = 0; p < pages.length; p++){
+      var c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      var ctx = c.getContext('2d');
+      drawPdfPage(ctx, W, H, pages[p], meta, totals, p + 1, pages.length, p === pages.length - 1);
+      var b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1];
+      jpegs.push({bytes: b64ToBytes(b64), w: W, h: H});
+    }
+    return makePdf(jpegs, 595, 842);
+  }
+
+  function downloadBlob(blob, name){
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 6000);
+  }
+  function pdfName(){
+    return 'حسابات-الصيدلية-' + lastRange.from + '-' + lastRange.to + '.pdf';
+  }
+  function currentPdf(){
+    if(!lastRange) updateReports();
+    var meta = {title: 'من ' + longDate(lastRange.from) + ' لـ ' + longDate(lastRange.to)};
+    return buildLedgerPdf(lastRange.rows, meta, lastRange.totals);
+  }
+
+  document.getElementById('pdfBtn').addEventListener('click', function(){
+    var blob = currentPdf();
+    downloadBlob(blob, pdfName());
+    toast('الملف اتصدّر');
+  });
+
+  document.getElementById('shareBtn').addEventListener('click', function(){
+    var blob = currentPdf();
+    var name = pdfName();
+    var file = null;
+    try { file = new File([blob], name, {type: 'application/pdf'}); } catch(e){ file = null; }
+    if(file && navigator.share && navigator.canShare && navigator.canShare({files: [file]})){
+      navigator.share({files: [file], title: 'حسابات الصيدلية'}).catch(function(err){
+        if(err && err.name === 'AbortError') return;
+        downloadBlob(blob, name);
+        toast('المشاركة مش متاحة — الملف اتحمّل');
+      });
+    } else {
+      downloadBlob(blob, name);
+      toast('المشاركة مش مدعومة هنا — الملف اتحمّل');
+    }
+  });
+
   resetForm();
   render();
+  updateReports();
+
 
   if('serviceWorker' in navigator){
     window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
