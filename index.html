@@ -27,7 +27,10 @@ h1{font-size:21px;margin:0}
 .sub{color:var(--muted);font-size:14px;margin-top:2px}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px}
 .brand{display:flex;align-items:center;gap:10px}
-.logo{width:40px;height:40px;border-radius:12px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
+.logo{width:44px;height:44px;border-radius:13px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;border:none;padding:0;cursor:pointer;position:relative;overflow:hidden;flex:0 0 auto}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+.logo .cam{position:absolute;bottom:0;left:0;width:17px;height:17px;border-radius:50%;background:#fff;color:var(--brand);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.logo.has-photo .cam{bottom:1px;left:1px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{background:var(--card);border-radius:16px;padding:10px 13px;border:1px solid var(--line)}
 .card .label{font-size:13px;color:var(--muted);margin-bottom:4px}
@@ -122,7 +125,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 <body>
 <header>
   <div class="brand">
-    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.6" y="8.4" width="18.8" height="7.2" rx="3.6" transform="rotate(-45 12 12)" fill="#ffffff"/><path d="M8.6 8.2 L15.8 15.4" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" transform="rotate(0)"/></svg></div>
+    <button class="logo" id="logoBtn" type="button" aria-label="صورة الصيدلية"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.6" y="8.4" width="18.8" height="7.2" rx="3.6" transform="rotate(-45 12 12)" fill="#ffffff"/><path d="M8.6 8.2 L15.8 15.4" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round" transform="rotate(0)"/></svg><span class="cam"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="2"/></svg></span></button>
     <div>
       <h1>حسابات الصيدلية</h1>
       <div class="sub" id="todayLabel"></div>
@@ -207,7 +210,10 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 <div class="tools">
   <button class="tool-btn" id="exportBtn">تصدير نسخة احتياطية<span>ملف على الجهاز</span></button>
   <button class="tool-btn" id="importBtn">استيراد نسخة<span>استرجاع من ملف</span></button>
+  <button class="tool-btn" id="photoBtn">صورة الصيدلية<span>من الكاميرا أو الصور</span></button>
+  <button class="tool-btn" id="photoRemoveBtn">امسح صورة الصيدلية<span>ترجع الأيقونة الافتراضية</span></button>
 </div>
+<input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <div class="foot">
@@ -484,6 +490,67 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
   var now = new Date();
   document.getElementById('todayLabel').textContent = DAY_NAMES[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + ' ' + now.getFullYear();
 
+
+  /* ---------------- pharmacy photo (this device only) ---------------- */
+  var PHOTO_KEY = 'pharmacy-ledger-photo';
+  var DEFAULT_LOGO = document.getElementById('logoBtn').innerHTML;
+  var photoData = null;
+  try { photoData = localStorage.getItem(PHOTO_KEY); } catch(e){ photoData = null; }
+
+  function applyPhoto(){
+    var logo = document.getElementById('logoBtn');
+    if(photoData){
+      logo.innerHTML = '<img src="' + photoData + '" alt="صورة الصيدلية">' + '<span class="cam"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="2"/></svg></span>';
+      logo.classList.add('has-photo');
+    } else {
+      logo.innerHTML = DEFAULT_LOGO;
+      logo.classList.remove('has-photo');
+    }
+  }
+
+  function pickPhoto(){ document.getElementById('photoFile').click(); }
+  document.getElementById('logoBtn').addEventListener('click', pickPhoto);
+  document.getElementById('photoBtn').addEventListener('click', pickPhoto);
+
+  document.getElementById('photoFile').addEventListener('change', function(ev){
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var side = Math.min(img.width, img.height);
+        var sx = Math.round((img.width - side) / 2);
+        var sy = Math.round((img.height - side) / 2);
+        var c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        var ctx = c.getContext('2d');
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
+        var data = c.toDataURL('image/jpeg', 0.85);
+        try {
+          localStorage.setItem(PHOTO_KEY, data);
+          photoData = data;
+          applyPhoto();
+          toast('اتحفظت صورة الصيدلية');
+        } catch(e){ toast('مش قادر يحفظ الصورة على الجهاز'); }
+      };
+      img.onerror = function(){ toast('الصورة مش مقروءة'); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('photoRemoveBtn').addEventListener('click', function(){
+    if(!photoData){ toast('مفيش صورة محفوظة'); return; }
+    if(!confirm('تمسح صورة الصيدلية؟')) return;
+    try { localStorage.removeItem(PHOTO_KEY); } catch(e){}
+    photoData = null;
+    applyPhoto();
+    toast('اتمسحت');
+  });
+
+  applyPhoto();
 
   /* ---------------- reports ---------------- */
   var lastRange = null;
