@@ -182,6 +182,12 @@ body.locked > *:not(#authScreen){display:none !important}
   </div>
 </header>
 
+<div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
+  <div class="rep-head">عندك <b id="migrateCount">0</b> حركة محفوظة على الجهاز ده</div>
+  <div class="rep-sub">تقدر تنقلها لحسابك مرة واحدة. مش بنمسح حاجة من الجهاز غير بعد ما نتأكد إنها اتنقلت كلها.</div>
+  <button class="save" type="button" id="migrateBtn" style="margin-top:10px">انقل بيانات هذا الجهاز إلى الحساب</button>
+</div>
+
 <section class="cards">
   <div class="card in">
     <div class="label">مبيعات اليوم</div>
@@ -1257,6 +1263,66 @@ body.locked > *:not(#authScreen){display:none !important}
   function deleteEntry(id){ return api('/rest/v1/entries?id=eq.' + encodeURIComponent(id), {method: 'DELETE', headers: {'Prefer': 'return=minimal'}}); }
   function fetchEntries(){ return api('/rest/v1/entries?select=id,type,amount,note,entry_date,created_at&order=entry_date.desc,created_at.desc&limit=3000'); }
 
+  function localEntries(){
+    var out = [];
+    ['pharmacy-ledger-v1', 'yara-ledger-v1'].forEach(function(k){
+      var raw = null;
+      try { raw = localStorage.getItem(k); } catch(e){ return; }
+      if(!raw) return;
+      var d = null;
+      try { d = JSON.parse(raw); } catch(e){ return; }
+      var list = Array.isArray(d) ? d : (d && Array.isArray(d.entries) ? d.entries : []);
+      list.forEach(function(e){
+        if(!e || !e.type || !(Number(e.amount) > 0)) return;
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(String(e.date || ''))) return;
+        out.push({type: e.type, amount: Number(e.amount), note: String(e.note || '').slice(0, 60), entry_date: String(e.date).slice(0, 10)});
+      });
+    });
+    return out;
+  }
+
+  function showMigrate(){
+    var card = document.getElementById('migrateCard');
+    if(!card) return;
+    var local = localEntries();
+    if(!local.length){ card.hidden = true; return; }
+    document.getElementById('migrateCount').textContent = local.length;
+    card.hidden = false;
+  }
+
+  function migrate(){
+    var local = localEntries();
+    if(!local.length){ showMigrate(); return; }
+    var have = 0;
+    try { have = (window.APP && window.APP.getEntries) ? window.APP.getEntries().length : 0; } catch(e){ have = 0; }
+    var msg = have > 0
+      ? 'الحساب فيه ' + have + ' حركة، والجهاز فيه ' + local.length + ' حركة.\nهنضيف حركات الجهاز لحسابك من غير ما نمسح أو نغيّر اللي موجود.\nنكمل؟'
+      : 'هننقل ' + local.length + ' حركة من الجهاز لحسابك.\nنكمل؟';
+    if(!confirm(msg)) return;
+    var btn = document.getElementById('migrateBtn');
+    if(btn){ btn.disabled = true; btn.textContent = 'بننقل…'; }
+    var chunks = [];
+    for(var i = 0; i < local.length; i += 100) chunks.push(local.slice(i, i + 100));
+    var saved = [];
+    chunks.reduce(function(p, chunk){
+      return p.then(function(){ return addEntries(chunk).then(function(res){ saved = saved.concat(res || []); }); });
+    }, Promise.resolve()).then(function(){
+      if(saved.length !== local.length) throw new Error('اتنقل ' + saved.length + ' من ' + local.length + ' — مفيش حاجة اتمسحت من الجهاز، جرّب تاني');
+      try { localStorage.removeItem('pharmacy-ledger-v1'); localStorage.removeItem('yara-ledger-v1'); } catch(e){}
+      return fetchEntries().then(function(list){
+        if(window.APP) window.APP.setEntries((list || []).map(fromRow));
+      }).then(function(){
+        var card = document.getElementById('migrateCard');
+        if(card) card.hidden = true;
+        alert('اتنقلت ' + saved.length + ' حركة لحسابك. النسخة اللي على الجهاز اتمسحت بعد التأكد.');
+      });
+    }).catch(function(err){
+      alert(errText(err));
+    }).then(function(){
+      if(btn){ btn.disabled = false; btn.textContent = 'انقل بيانات هذا الجهاز إلى الحساب'; }
+    });
+  }
+
   function bootstrap(){
     return api('/auth/v1/user').then(function(u){
       USER = u;
@@ -1288,6 +1354,7 @@ body.locked > *:not(#authScreen){display:none !important}
         window.APP.setPharmacy(res.pharmacy && res.pharmacy.name);
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
+      showMigrate();
     }).catch(function(err){
       if(err && err.status === 401){
         logout(); lock();
@@ -1340,6 +1407,9 @@ body.locked > *:not(#authScreen){display:none !important}
       setPassword(pw).then(function(){ note(''); return afterLogin(); })
         .catch(function(err){ note(errText(err)); });
     });
+
+    var migBtn = el('migrateBtn');
+    if(migBtn) migBtn.addEventListener('click', migrate);
 
     var secBtn = el('securityBtn'), secPanel = el('securityPanel');
     if(secBtn && secPanel){ secBtn.addEventListener('click', function(){ secPanel.hidden = !secPanel.hidden; if(!secPanel.hidden) secPanel.scrollIntoView({behavior: 'smooth', block: 'center'}); }); }
