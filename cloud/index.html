@@ -1289,6 +1289,12 @@ body.locked > *:not(#authScreen){display:none !important}
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
     }).catch(function(err){
+      if(err && err.status === 401){
+        logout(); lock();
+        note('الجلسة خلصت — ادخل تاني بإيميلك وباسوردك.');
+        if(window.APP) window.APP.setEntries([]);
+        return;
+      }
       if(window.APP) window.APP.toast(errText(err));
     });
   }
