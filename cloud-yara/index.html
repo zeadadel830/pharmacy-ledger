@@ -145,6 +145,7 @@ body.locked > *:not(#authScreen){display:none !important}
 .vfield{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .vfield input{border:1.5px solid var(--line);border-radius:12px;padding:10px;font-family:inherit;font-size:18px;background:#fbfcfd;color:var(--ink);width:100%}
 .vdatelbl{font-size:12px;color:var(--ink);margin-top:3px;font-weight:700}
+.dict-hint{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.5}
 .vwarn{background:#fef3c7;color:#92400e;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px;line-height:1.6}
 .vwarn.stop{background:#fee2e2;color:#991b1b;font-weight:700}
 .vbtns{display:flex;gap:10px}
@@ -267,6 +268,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <div class="field">
     <label for="note">ملاحظة قصيرة</label>
     <input id="note" type="text" maxlength="60" placeholder="مثال: وردية الصبح / فاتورة مورد">
+    <div class="dict-hint">تقدر تكتب أو تتكلم في الخانة دي بالجملة كاملة: «١٠٠٠ جنيه مبيعات يوم ١٣/١٢»</div>
   </div>
   <div class="field">
     <label>التاريخ (يوم / شهر / سنة)</label>
@@ -943,7 +945,10 @@ body.locked > *:not(#authScreen){display:none !important}
   var vBtn = document.getElementById('voiceBtn');
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceState = {rec:null, finalText:'', parsed:null, picked:null};
-  if (SR) vBtn.hidden = false;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var useKeyboardMic = isIOS || !SR;
+  vBtn.hidden = false;
+  if (useKeyboardMic) vBtn.textContent = '🎤 اتكلم';
 
   function vPick(t){
     voiceState.picked = t || null;
@@ -1007,6 +1012,20 @@ body.locked > *:not(#authScreen){display:none !important}
   Array.prototype.forEach.call(vCard.querySelectorAll('.vtype'), function(b){
     b.addEventListener('click', function(){ vPick(b.getAttribute('data-vtype')); });
   });
+  var noteTimer = null;
+  document.getElementById('note').addEventListener('input', function(){
+    var el = this;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function(){
+      var txt = el.value.trim();
+      if(txt.length < 6) return;
+      var r = VoiceParse(txt, todayISO());
+      if(r.amount && r.type){
+        el.value = '';
+        vFill(txt);
+      }
+    }, 700);
+  });
   document.getElementById('vAmount').addEventListener('input', vValidate);
   document.getElementById('vDate').addEventListener('change', vValidate);
   document.getElementById('vCancel').addEventListener('click', vHide);
@@ -1028,6 +1047,13 @@ body.locked > *:not(#authScreen){display:none !important}
   });
 
   vBtn.addEventListener('click', function(){
+    if(useKeyboardMic){
+      var n = document.getElementById('note');
+      n.focus();
+      try { n.setSelectionRange(n.value.length, n.value.length); } catch(e){}
+      toast('دوس مايك الكيبورد واتكلم: ١٠٠٠ جنيه مبيعات يوم ١٣/١٢');
+      return;
+    }
     if(voiceState.rec){ try { voiceState.rec.stop(); } catch(e){} return; }
     if(!navigator.onLine){ toast('الصوت محتاج نت — اكتب الحركة يدوي'); return; }
     var rec = new SR();
