@@ -913,7 +913,7 @@ body.locked > *:not(#authScreen){display:none !important}
   var vStatus = document.getElementById('voiceStatus');
   var frame = null, session = null;
 
-  var START_DEADLINE = 1500;
+  var START_DEADLINE = 8000;
   var RESULT_DEADLINE = 4200;
   var QUIET_MS = 3000;
   var NO_PROGRESS_MS = 8000;
@@ -1016,7 +1016,7 @@ body.locked > *:not(#authScreen){display:none !important}
     session = null;
     vSetBtn('listening', 'بسمعك…');
     vStatus.textContent = '';
-    var s = { started:false, final:'', interim:'', live:'', lastChangeAt:Date.now(), lastGrowAt:Date.now() };
+    var s = { started:false, retried:false, final:'', interim:'', live:'', lastChangeAt:Date.now(), lastGrowAt:Date.now() };
     session = s;
 
     var f;
@@ -1028,7 +1028,8 @@ body.locked > *:not(#authScreen){display:none !important}
 
     s.tStart = setTimeout(function(){
       if(session !== s || s.started) return;
-      vReset('المايك مش بيبدأ — دوس وجرّب تاني');
+      if(!s.retried){ s.retried = true; vStart(); return; }
+      vReset('مفيش صوت — لو ظهرت نافذة السماح بالمايك اضغط «السماح» وجرّب تاني');
     }, START_DEADLINE);
 
     s.tResult = setTimeout(function(){
@@ -1080,7 +1081,7 @@ body.locked > *:not(#authScreen){display:none !important}
       vSetBtn('idle', '🎤 سجّل بالصوت');
       if(code === 'no-speech'){ toast('مسمعتش حاجة — جرّب تاني'); return; }
       if(code === 'not-allowed' || code === 'service-not-allowed'){
-        toast('محتاج تسمح للميكروفون من إعدادات سفاري');
+        toast('محتاج تسمح للميكروفون: سفاري → أ أ → إعدادات الموقع → الميكروفون');
         return;
       }
       toast('الصوت مش راضي يشتغل — اكتب الحركة يدوي');
