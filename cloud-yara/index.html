@@ -103,6 +103,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:18px;line-height:1.7}
 .toast{position:fixed;bottom:24px;right:50%;transform:translateX(50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.show{opacity:1}
+body.voice-open .toast{bottom:auto;top:calc(env(safe-area-inset-top, 0px) + 12px)}
 .tabs{display:flex;gap:6px;background:#e9eef2;padding:4px;border-radius:12px;margin:14px 0 0}
 .tab{flex:1;border:none;background:transparent;font-family:inherit;font-size:14px;padding:9px;border-radius:9px;color:var(--muted);cursor:pointer;font-weight:600}
 .tab[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
@@ -131,6 +132,24 @@ body.locked > *:not(#authScreen){display:none !important}
 .auth-note{font-size:13px;color:var(--brand);margin-top:10px;min-height:18px;line-height:1.7}
 .sec-list{margin:0;padding:0 18px 0 0;font-size:14px;line-height:1.95;color:var(--ink)}
 .sec-list li{margin-bottom:3px}
+
+/* ===== إدخال بالصوت ===== */
+.mic-btn{border:1.5px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:7px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.mic-btn.rec{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
+.vcard{border:1.5px solid #cbd5e1;border-radius:16px;padding:14px;background:#fff;margin:0 0 14px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+.vheard{font-size:13px;color:var(--muted);margin-bottom:10px;line-height:1.5}
+.vrow{display:flex;gap:10px;margin-bottom:10px}
+.vtypes{display:flex;gap:8px;width:100%}
+.vtype{flex:1;padding:11px 6px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-family:inherit;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+.vtype[aria-pressed="true"]{border-color:var(--brand);background:#e6f4f1;color:var(--brand)}
+.vfield{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.vfield input{border:1.5px solid var(--line);border-radius:12px;padding:10px;font-family:inherit;font-size:18px;background:#fbfcfd;color:var(--ink);width:100%}
+.vdatelbl{font-size:12px;color:var(--ink);margin-top:3px;font-weight:700}
+.vwarn{background:#fef3c7;color:#92400e;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px;line-height:1.6}
+.vwarn.stop{background:#fee2e2;color:#991b1b;font-weight:700}
+.vbtns{display:flex;gap:10px}
+.vbtns .save{flex:2}
+.vbtns .cancel{flex:1}
 </style>
 </head>
 <body class="locked">
@@ -208,7 +227,30 @@ body.locked > *:not(#authScreen){display:none !important}
   <div class="mrow"><span>مشتريات ومصروفات</span><b id="monthOut">0</b></div>
 </div>
 
-<div class="section-title"><span>سجّل حركة</span><span class="hint" id="editHint"></span></div>
+<div class="section-title"><span>سجّل حركة</span><button type="button" id="voiceBtn" class="mic-btn" hidden>🎤 سجّل بالصوت</button><span class="hint" id="editHint"></span></div>
+
+<div id="voiceCard" class="vcard" hidden>
+  <div class="vheard">سمعت: <b id="vHeard"></b></div>
+  <div class="vrow">
+    <div class="vtypes" role="group" aria-label="نوع الحركة">
+      <button type="button" class="vtype" data-vtype="sale" aria-pressed="false">مبيعات</button>
+      <button type="button" class="vtype" data-vtype="purchase" aria-pressed="false">مشتريات</button>
+      <button type="button" class="vtype" data-vtype="expense" aria-pressed="false">مصروف</button>
+    </div>
+  </div>
+  <div class="vrow">
+    <label class="vfield"><span>المبلغ</span><input id="vAmount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></label>
+    <label class="vfield"><span>التاريخ</span><input id="vDate" type="date"><span class="vdatelbl" id="vDateLabel"></span></label>
+  </div>
+  <div class="vrow">
+    <label class="vfield"><span>ملاحظة</span><input id="vNote" type="text" maxlength="60" placeholder="اختياري"></label>
+  </div>
+  <div class="vwarn" id="vWarn" hidden></div>
+  <div class="vbtns">
+    <button type="button" class="save" id="vSave">سجّل</button>
+    <button type="button" class="cancel" id="vCancel">إلغاء</button>
+  </div>
+</div>
 <form id="entryForm" autocomplete="off">
   <div class="types" role="group" aria-label="نوع الحركة">
     <button type="button" class="type-btn" data-type="sale" aria-pressed="true"><span class="dot"></span>مبيعات</button>
@@ -719,6 +761,299 @@ body.locked > *:not(#authScreen){display:none !important}
     }).catch(function(err){
       toast(CLOUD.errText(err));
     }).then(function(){ btn.disabled = false; });
+  });
+
+  // ===== إدخال بالصوت =====
+  var VoiceParse = (function(){
+    'use strict';
+    var AR_DIGITS = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9','۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9'};
+
+    var UNITS = {
+      'واحد':1,'واحده':1,'واحدة':1,'اتنين':2,'اثنين':2,'تلاته':3,'تلاتة':3,'تلات':3,'ثلاثه':3,'ثلاثة':3,
+      'اربعه':4,'اربعة':4,'اربع':4,'خمسه':5,'خمسة':5,'خمس':5,'سته':6,'ستة':6,'ست':6,
+      'سبعه':7,'سبعة':7,'سبع':7,'تمانيه':8,'تمانية':8,'تمن':8,'تسعه':9,'تسعة':9,'تسع':9,'عشره':10,'عشرة':10,'عشر':10,
+      'حداشر':11,'احداشر':11,'اتناشر':12,'اثناشر':12,'تلاتاشر':13,'تلتاشر':13,'اربعتاشر':14,'خمستاشر':15,
+      'ستاشر':16,'سبعتاشر':17,'تمنتاشر':18,'تسعتاشر':19,
+      'عشرين':20,'تلاتين':30,'تلتين':30,'اربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'تمانين':80,'تسعين':90,
+      'ميه':100,'مية':100,'مايه':100,'مئه':100,'مائة':100,'مئتين':200,'ميتين':200,'تلتميه':300,'تلتمية':300,
+      'ربعميه':400,'ربعمية':400,'خمسميه':500,'خمسمية':500,'ستميه':600,'ستميه':600,'سبعميه':700,'سبعمية':700,
+      'تمنميه':800,'تمنمية':800,'تسعميه':900,'تسعمية':900
+    };
+    var SCALES = {'الف':1000,'آلاف':1000,'الاف':1000,'الفين':2000,'مليون':1000000,'مليونين':2000000};
+
+    var MONTHS = ['يناير','فبراير','مارس','ابريل','مايو','يونيو','يوليو','اغسطس','سبتمبر','اكتوبر','نوفمبر','ديسمبر'];
+
+    var TYPE_WORDS = {
+      sale: ['مبيعات','مبيعاتي','بيع','بيوع','وارد','ايراد','ايرادات','دخل'],
+      purchase: ['مشتريات','مشتروات','شرا','شراء','مورد','موردين','بضاعه','توريد'],
+      expense: ['مصروفات','مصروف','مصاريف','صرفت','فاتوره','كهربا','كهرباء','مياه','ايجار','مرتب','مرتبات','رواتب','نت','انترنت','صيانه']
+    };
+
+    function normalize(text) {
+      var s = String(text || '');
+      s = s.replace(/[٠-٩۰-۹]/g, function (c) { return AR_DIGITS[c] || c; });
+      s = s.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+      s = s.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+      s = s.replace(/[,،٫](?=\d)/g, '.').replace(/[،,]/g, ' ').replace(/[.]/g, function (m, i, str) {
+        var prev = str[i-1], next = str[i+1];
+        return (/\d/.test(prev) && /\d/.test(next)) ? '.' : ' ';
+      });
+      s = s.replace(/\s+/g, ' ').trim();
+      return s;
+    }
+
+    function todayParts(todayISO) {
+      var t = todayISO ? String(todayISO).split('-') : null;
+      if (t && t.length === 3) return { y: +t[0], m: +t[1], d: +t[2] };
+      var n = new Date();
+      return { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() };
+    }
+    function pad(n){ return (n < 10 ? '0' : '') + n; }
+    function iso(y, m, d){ return y + '-' + pad(m) + '-' + pad(d); }
+    function shiftDays(base, delta) {
+      var dt = new Date(base.y, base.m - 1, base.d);
+      dt.setDate(dt.getDate() + delta);
+      return { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate() };
+    }
+    function validDate(y, m, d) {
+      if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+      var dt = new Date(y, m - 1, d);
+      if (dt.getMonth() + 1 !== m || dt.getDate() !== d) return null;
+      return { y: y, m: m, d: d };
+    }
+
+    function parseVoice(raw, todayISO) {
+      var heard = String(raw || '').trim();
+      var s = normalize(heard);
+      var today = todayParts(todayISO);
+      var out = { type: null, amount: null, date: null, note: '', heard: heard, issues: [], dateSpoken: false };
+      var work = ' ' + s + ' ';
+
+      // ---------- التاريخ ----------
+      var m;
+      m = work.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?:\s*[\/\-]\s*(\d{2,4}))?/);
+      if (m) {
+        var d1 = +m[1], m1 = +m[2], y1 = m[3] ? +m[3] : today.y;
+        if (y1 < 100) y1 += 2000;
+        var v1 = validDate(y1, m1, d1);
+        if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; work = work.replace(m[0], ' '); }
+      }
+      if (!out.date) {
+        var monthIdx = -1, monMatch = null;
+        for (var i = 0; i < MONTHS.length; i++) {
+          var re = new RegExp('(\\d{1,2})?\\s*' + MONTHS[i] + '\\s*(\\d{1,2})?');
+          var mm = work.match(re);
+          if (mm) { monthIdx = i + 1; monMatch = mm; break; }
+        }
+        if (monthIdx > 0) {
+          var dayNum = monMatch[1] ? +monMatch[1] : (monMatch[2] ? +monMatch[2] : today.d);
+          var v2 = validDate(today.y, monthIdx, dayNum);
+          if (v2) { out.date = iso(v2.y, v2.m, v2.d); out.dateSpoken = true; work = work.replace(monMatch[0], ' '); }
+        }
+      }
+      if (!out.date) {
+        if (/اول\s+امبارح|اول\s+امس/.test(work)) { var p = shiftDays(today, -2); out.date = iso(p.y, p.m, p.d); out.dateSpoken = true; }
+        else if (/امبارح|امس/.test(work)) { var q = shiftDays(today, -1); out.date = iso(q.y, q.m, q.d); out.dateSpoken = true; }
+        else if (/النهارده|النهاردة|اليوم/.test(work)) { out.date = iso(today.y, today.m, today.d); out.dateSpoken = true; }
+        else if (/بكره|بكرة|غدا/.test(work)) { var r = shiftDays(today, 1); out.date = iso(r.y, r.m, r.d); out.dateSpoken = true; }
+      }
+      if (!out.date) {
+        var dm = work.match(/يوم\s+(\d{1,2})(?!\s*[\d\/\-])/);
+        if (dm) {
+          var v3 = validDate(today.y, today.m, +dm[1]);
+          if (v3) { out.date = iso(v3.y, v3.m, v3.d); out.dateSpoken = true; work = work.replace(dm[0], ' '); }
+        } else {
+          var words = work.trim().split(/\s+/);
+          for (var w = 0; w < words.length; w++) {
+            if ((words[w] === 'يوم' || words[w] === 'في') && UNITS[words[w + 1]] && UNITS[words[w + 1]] <= 31) {
+              var v4 = validDate(today.y, today.m, UNITS[words[w + 1]]);
+              if (v4) { out.date = iso(v4.y, v4.m, v4.d); out.dateSpoken = true; }
+              break;
+            }
+          }
+        }
+      }
+      if (!out.date) out.date = iso(today.y, today.m, today.d);
+
+      // ---------- النوع ----------
+      var keys = Object.keys(TYPE_WORDS);
+      var bestType = null, bestAt = -1;
+      for (var k = 0; k < keys.length; k++) {
+        var list = TYPE_WORDS[keys[k]];
+        for (var j = 0; j < list.length; j++) {
+          var at = work.indexOf(list[j]);
+          if (at !== -1 && (bestAt === -1 || at < bestAt)) { bestType = keys[k]; bestAt = at; }
+        }
+      }
+      out.type = bestType;
+
+      // ---------- المبلغ ----------
+      var amountWork = ' ' + work + ' ';
+      var am = amountWork.match(/(\d+(?:\.\d+)?)\s*(الف|آلاف|الاف|مليون)/);
+      if (am) {
+        out.amount = Math.round(parseFloat(am[1]) * SCALES[am[2]]);
+        amountWork = amountWork.replace(am[0], ' ');
+      }
+      if (out.amount == null) {
+        var nums = amountWork.match(/\d+(?:\.\d+)?/g);
+        if (nums && nums.length) {
+          var best = 0;
+          for (var n = 0; n < nums.length; n++) {
+            var val = parseFloat(nums[n]);
+            if (val > best) best = val;
+          }
+          out.amount = best;
+          amountWork = amountWork.replace(String(best), ' ');
+        }
+      }
+      if (out.amount == null) {
+        var tokens = amountWork.trim().split(/\s+/);
+        var total = 0, pending = 0, seen = false;
+        for (var t = 0; t < tokens.length; t++) {
+          var tok = tokens[t].replace(/^و/, '');
+          if (SCALES[tok]) {
+            seen = true;
+            if (pending > 0) { total += pending * SCALES[tok]; pending = 0; }
+            else total += SCALES[tok];
+          } else if (UNITS[tok]) {
+            seen = true;
+            if (pending > 0 && UNITS[tok] < 100) pending += UNITS[tok];
+            else pending = UNITS[tok];
+          }
+        }
+        if (seen) out.amount = total + pending;
+      }
+
+      // ---------- تحقق ----------
+      if (!out.amount || out.amount <= 0) out.issues.push('missing_amount');
+      if (!out.type) out.issues.push('missing_type');
+      var dd = out.date.split('-').map(Number);
+      var dt = new Date(dd[0], dd[1] - 1, dd[2]);
+      var td = new Date(today.y, today.m - 1, today.d);
+      var diffDays = Math.round((dt - td) / 86400000);
+      if (diffDays > 2) out.issues.push('future_date');
+      if (diffDays < -400) out.issues.push('old_date');
+
+      return out;
+    }
+
+    return parseVoice;
+  })();
+  var vCard = document.getElementById('voiceCard');
+  var vBtn = document.getElementById('voiceBtn');
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var voiceState = {rec:null, finalText:'', parsed:null, picked:null};
+  if (SR) vBtn.hidden = false;
+
+  function vPick(t){
+    voiceState.picked = t || null;
+    Array.prototype.forEach.call(vCard.querySelectorAll('.vtype'), function(b){
+      b.setAttribute('aria-pressed', b.getAttribute('data-vtype') === t ? 'true' : 'false');
+    });
+    vValidate();
+  }
+  function vDateLabelText(){
+    var d = document.getElementById('vDate').value;
+    if(!d) return '';
+    var p = d.split('-');
+    return Number(p[2]) + ' ' + (MONTHS[Number(p[1]) - 1] || '') + ' ' + p[0];
+  }
+  function vDateLabel(){
+    var el = document.getElementById('vDateLabel');
+    if(!el) return;
+    el.textContent = vDateLabelText();
+  }
+  function vValidate(){
+    vDateLabel();
+    var amt = Number(document.getElementById('vAmount').value);
+    var d = document.getElementById('vDate').value;
+    var parsed = voiceState.parsed || {};
+    var hard = [], soft = [];
+    if(!voiceState.picked) hard.push('مش هيتسجل — مفيش نوع واضح. قول «مبيعات» أو «مشتريات» أو «مصروفات».');
+    if(!(amt > 0)) hard.push('مش هيتسجل — المبلغ ناقص. قول المبلغ كام.');
+    var sameAsParsed = !!(d && parsed.date && d === parsed.date);
+    if(voiceState.picked && sameAsParsed && !parsed.dateSpoken) soft.push('مفيش تاريخ في الجملة — هيتسجل بتاريخ النهاردة ' + vDateLabelText());
+    if(d){
+      var diff = Math.round((new Date(d + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 86400000);
+      if(diff > 2) soft.push('التاريخ بعد ' + diff + ' يوم — أكد إنه صح.');
+    }
+    var warn = document.getElementById('vWarn');
+    var msgs = hard.concat(soft);
+    warn.hidden = msgs.length === 0;
+    warn.textContent = msgs.join(' ');
+    warn.className = hard.length ? 'vwarn stop' : 'vwarn';
+    var btn = document.getElementById('vSave');
+    btn.disabled = hard.length > 0;
+    btn.textContent = (!hard.length && sameAsParsed && !parsed.dateSpoken) ? 'سجّل بتاريخ النهاردة' : 'سجّل';
+  }
+  function vHide(){ vCard.hidden = true; document.body.classList.remove('voice-open'); voiceState.parsed = null; voiceState.picked = null; voiceState.finalText = ''; }
+
+  function vFill(text){
+    var r = VoiceParse(text, todayISO());
+    voiceState.parsed = r;
+    document.getElementById('vHeard').textContent = '«' + text + '»';
+    document.getElementById('vAmount').value = (r.amount != null ? r.amount : '');
+    document.getElementById('vDate').value = r.date;
+    document.getElementById('vNote').value = r.note || '';
+    vCard.hidden = false;
+    document.body.classList.add('voice-open');
+    vPick(r.type || null);
+    if(r.issues.indexOf('missing_type') !== -1) toast('مش هيتسجل — مفيش نوع واضح');
+    else if(!r.dateSpoken) toast('هيتسجل بتاريخ النهاردة ' + vDateLabelText());
+    try { vCard.scrollIntoView({behavior:'smooth', block:'center'}); } catch(e){}
+  }
+  window.__voiceFill = vFill;
+
+  Array.prototype.forEach.call(vCard.querySelectorAll('.vtype'), function(b){
+    b.addEventListener('click', function(){ vPick(b.getAttribute('data-vtype')); });
+  });
+  document.getElementById('vAmount').addEventListener('input', vValidate);
+  document.getElementById('vDate').addEventListener('change', vValidate);
+  document.getElementById('vCancel').addEventListener('click', vHide);
+
+  document.getElementById('vSave').addEventListener('click', function(){
+    var amt = Number(document.getElementById('vAmount').value);
+    var type = voiceState.picked;
+    var date = document.getElementById('vDate').value || todayISO();
+    var note = document.getElementById('vNote').value.trim();
+    if(!type || !(amt > 0)) return;
+    var btn = this; btn.disabled = true;
+    CLOUD.addEntry({type:type, amount:amt, note:note, entry_date:date}).then(function(row){
+      state.entries.push(CLOUD.fromRow(row));
+      save(); render(); updateReports();
+      toast('اتسجلت بالصوت'); vHide(); resetForm();
+    }).catch(function(err){
+      toast(CLOUD.errText(err));
+    }).then(function(){ btn.disabled = false; });
+  });
+
+  vBtn.addEventListener('click', function(){
+    if(voiceState.rec){ try { voiceState.rec.stop(); } catch(e){} return; }
+    if(!navigator.onLine){ toast('الصوت محتاج نت — اكتب الحركة يدوي'); return; }
+    var rec = new SR();
+    rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    voiceState.rec = rec; voiceState.finalText = '';
+    vBtn.classList.add('rec'); vBtn.textContent = 'بسمعك… دوس توقف';
+    rec.onresult = function(ev){
+      var txt = '';
+      for(var i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+      voiceState.finalText = txt;
+    };
+    rec.onerror = function(ev){
+      var m = ev.error === 'not-allowed' ? 'لازم تسمح للميكروفون من إعدادات سفاري' :
+              (ev.error === 'no-speech' ? 'مسمعتش حاجة — جرّب تاني' : 'الصوت مش راضي يشتغل — اكتب الحركة يدوي');
+      toast(m);
+    };
+    rec.onend = function(){
+      voiceState.rec = null;
+      vBtn.classList.remove('rec'); vBtn.textContent = '🎤 سجّل بالصوت';
+      if(voiceState.finalText) vFill(voiceState.finalText);
+    };
+    try { rec.start(); }
+    catch(e){
+      voiceState.rec = null; vBtn.classList.remove('rec'); vBtn.textContent = '🎤 سجّل بالصوت';
+      toast('الصوت مش راضي يشتغل — اكتب الحركة يدوي');
+    }
   });
 
   document.getElementById('list').addEventListener('click', function(ev){
