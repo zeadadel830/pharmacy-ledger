@@ -1425,6 +1425,12 @@ body.locked > *:not(#authScreen){display:none !important}
 
   function checkRecovery(){
     var h = location.hash || '';
+    if(h.indexOf('error=') >= 0){
+      try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+      lock(); show('loginForm');
+      note('اللينك ده انتهت صلاحيته أو اتفتح قبل كده. اطلب لينك جديد من «نسيت الباسورد».');
+      return true;
+    }
     if(h.indexOf('access_token=') < 0) return false;
     var p = {};
     h.replace(/^#/, '').split('&').forEach(function(kv){ var i = kv.indexOf('='); if(i > 0) p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); });
