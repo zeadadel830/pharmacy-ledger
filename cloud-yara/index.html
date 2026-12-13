@@ -760,7 +760,7 @@ body.locked > *:not(#authScreen){display:none !important}
       s = s.replace(/[٠-٩۰-۹]/g, function (c) { return AR_DIGITS[c] || c; });
       s = s.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
       s = s.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
-      s = s.replace(/[,،٫](?=\d)/g, '.').replace(/[،,]/g, ' ').replace(/[.]/g, function (m, i, str) {
+      s = s.replace(/[،٫]/g, ',').replace(/[.]/g, function (m, i, str) {
         var prev = str[i-1], next = str[i+1];
         return (/\d/.test(prev) && /\d/.test(next)) ? '.' : ' ';
       });
@@ -793,12 +793,20 @@ body.locked > *:not(#authScreen){display:none !important}
     var CURRENCY = ['جنيه', 'جنيهات', 'ج', 'م', 'قرش', 'ريال'];
     var FILLER = ['في', 'يوم', 'بتاريخ', 'على', 'من', 'عن', 'و', 'النهارده', 'امبارح', 'امس', 'بكره', 'غدا', 'اول'];
 
+    /* 1,600 = ألف وستمائة، و1.600 = 1.6 (النقطة عشرية عندنا) */
+    function parseNumber(raw) {
+      var t = String(raw || '');
+      if (/^\d{1,3}(,\d{3})+$/.test(t)) return parseFloat(t.replace(/,/g, ''));
+      if (/,/.test(t)) return parseFloat(t.replace(/,/g, '.'));
+      return parseFloat(t);
+    }
+
     function wordKey(w) {
       return String(w || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '')
         .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
     }
 
-    function buildNote(display, removed) {
+    function buildNote(display, removed, keepNums) {
       var t = ' ' + display + ' ';
       (removed || []).forEach(function (p) { if (p) t = t.replace(p, ' '); });
       var numberWords = Object.keys(UNITS).concat(Object.keys(SCALES)).map(wordKey);
@@ -809,7 +817,7 @@ body.locked > *:not(#authScreen){display:none !important}
         if (numberWords.indexOf(bare) !== -1) return false;
         if (CURRENCY.indexOf(bare) !== -1) return false;
         if (FILLER.indexOf(bare) !== -1) return false;
-        if (/^[\d.,\/\-]+$/.test(bare)) return false;
+        if (/^[\d.,\/\-]+$/.test(bare) && (keepNums || []).indexOf(bare) === -1) return false;
         return true;
       });
       return words.join(' ').slice(0, 60).trim();
@@ -831,7 +839,10 @@ body.locked > *:not(#authScreen){display:none !important}
         var d1 = +m[1], m1 = +m[2], y1 = m[3] ? +m[3] : today.y;
         if (y1 < 100) y1 += 2000;
         var v1 = validDate(y1, m1, d1);
-        if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; removed.push(m[0]); work = work.replace(m[0], ' '); }
+        if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; }
+        else { out.issues.push('bad_date'); }
+        removed.push(m[0]);
+        work = work.replace(m[0], ' ');
       }
       if (!out.date) {
         var monthIdx = -1, monMatch = null;
@@ -884,26 +895,39 @@ body.locked > *:not(#authScreen){display:none !important}
 
       // ---------- المبلغ ----------
       var amountWork = ' ' + work + ' ';
-      var am = amountWork.match(/(\d+(?:\.\d+)?)\s*(الف|آلاف|الاف|مليون)/);
-      if (am) {
-        out.amount = Math.round(parseFloat(am[1]) * SCALES[am[2]]);
-        removed.push(am[0]);
-        amountWork = amountWork.replace(am[0], ' ');
+      var cands = [], mm2, reNum = /\d+(?:[.,]\d+)*/g;
+      while ((mm2 = reNum.exec(amountWork)) !== null) {
+        var st = mm2.index, en = st + mm2[0].length;
+        var before = amountWork.slice(Math.max(0, st - 14), st);
+        var after = amountWork.slice(en, en + 10);
+        var sc = after.match(/^\s*(الف|آلاف|الاف|مليون)/);
+        cands.push({
+          raw: mm2[0],
+          val: parseNumber(mm2[0]) * (sc ? SCALES[sc[1]] : 1),
+          invoice: /فاتوره|فاتورة|رقم|كود|باركود|اوردر|أوردر/.test(before),
+          currency: /^\s*(جنيه|جنيهات|ج|قرش|ريال)/.test(after)
+        });
       }
-      if (out.amount == null) {
-        var nums = amountWork.match(/\d+(?:\.\d+)?/g);
-        if (nums && nums.length) {
-          var best = 0;
-          for (var n = 0; n < nums.length; n++) {
-            var val = parseFloat(nums[n]);
-            if (val > best) best = val;
-          }
-          out.amount = best;
-          removed.push(String(best));
-          amountWork = amountWork.replace(String(best), ' ');
-        }
+      var money = cands.filter(function (c) { return !c.invoice; });
+      var withCur = money.filter(function (c) { return c.currency; });
+      var chosen = null;
+      if (withCur.length === 1) {
+        chosen = withCur[0];
+      } else if (withCur.length > 1) {
+        var vals = {};
+        withCur.forEach(function (c) { vals[c.val] = 1; });
+        if (Object.keys(vals).length === 1) chosen = withCur[0];
+        else out.issues.push('ambiguous_amount');
+      } else if (money.length === 1) {
+        chosen = money[0];
+      } else if (money.length > 1) {
+        out.issues.push('ambiguous_amount');
       }
-      if (out.amount == null) {
+      if (chosen) {
+        out.amount = chosen.val;
+        removed.push(chosen.raw);
+      }
+      if (out.amount == null && !out.issues.length) {
         var tokens = amountWork.trim().split(/\s+/);
         var total = 0, pending = 0, seen = false;
         for (var t = 0; t < tokens.length; t++) {
@@ -922,7 +946,7 @@ body.locked > *:not(#authScreen){display:none !important}
       }
 
       // ---------- الملاحظة: الباقي بعد شيل النوع والمبلغ والتاريخ ----------
-      out.note = buildNote(display, removed);
+      out.note = buildNote(display, removed, cands.filter(function (c) { return c.invoice; }).map(function (c) { return c.raw; }));
 
       // ---------- تحقق ----------
       if (!out.amount || out.amount <= 0) out.issues.push('missing_amount');
@@ -1019,6 +1043,8 @@ body.locked > *:not(#authScreen){display:none !important}
   function vSave(text){
     var r = VoiceParse(text, todayISO());
     vStatus.textContent = '«' + text + '»';
+    if(r.issues.indexOf('bad_date') >= 0){ vReset('مش هيتسجل — التاريخ مش صح (زي ٣١/٢)'); return; }
+    if(r.issues.indexOf('ambiguous_amount') >= 0){ vReset('مش هيتسجل — فيه أكتر من رقم. قول المبلغ وبعده كلمة جنيه'); return; }
     if(!r.type){ vReset('مش هيتسجل — مفيش نوع واضح'); return; }
     if(!r.amount || r.amount <= 0){ vReset('مش هيتسجل — المبلغ ناقص'); return; }
     var label = TYPE_LABEL[r.type] || r.type;
