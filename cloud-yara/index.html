@@ -788,12 +788,41 @@ body.locked > *:not(#authScreen){display:none !important}
       return { y: y, m: m, d: d };
     }
 
+
+    var CATEGORY_WORDS = ['مبيعات', 'مشتريات', 'مصروفات', 'مصروف', 'مصاريف'];
+    var CURRENCY = ['جنيه', 'جنيهات', 'ج', 'م', 'قرش', 'ريال'];
+    var FILLER = ['في', 'يوم', 'بتاريخ', 'على', 'من', 'عن', 'و', 'النهارده', 'امبارح', 'امس', 'بكره', 'غدا', 'اول'];
+
+    function wordKey(w) {
+      return String(w || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+    }
+
+    function buildNote(display, removed) {
+      var t = ' ' + display + ' ';
+      (removed || []).forEach(function (p) { if (p) t = t.replace(p, ' '); });
+      var numberWords = Object.keys(UNITS).concat(Object.keys(SCALES)).map(wordKey);
+      var words = t.split(/\s+/).filter(function (w) {
+        if (!w) return false;
+        var bare = wordKey(w).replace(/^و/, '');
+        if (CATEGORY_WORDS.indexOf(bare) !== -1) return false;
+        if (numberWords.indexOf(bare) !== -1) return false;
+        if (CURRENCY.indexOf(bare) !== -1) return false;
+        if (FILLER.indexOf(bare) !== -1) return false;
+        if (/^[\d.,\/\-]+$/.test(bare)) return false;
+        return true;
+      });
+      return words.join(' ').slice(0, 60).trim();
+    }
+
     function parseVoice(raw, todayISO) {
       var heard = String(raw || '').trim();
       var s = normalize(heard);
       var today = todayParts(todayISO);
       var out = { type: null, amount: null, date: null, note: '', heard: heard, issues: [], dateSpoken: false };
+      var display = heard.replace(/[٠-٩۰-۹]/g, function (c) { return AR_DIGITS[c] || c; });
       var work = ' ' + s + ' ';
+      var removed = [];
 
       // ---------- التاريخ ----------
       var m;
@@ -802,7 +831,7 @@ body.locked > *:not(#authScreen){display:none !important}
         var d1 = +m[1], m1 = +m[2], y1 = m[3] ? +m[3] : today.y;
         if (y1 < 100) y1 += 2000;
         var v1 = validDate(y1, m1, d1);
-        if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; work = work.replace(m[0], ' '); }
+        if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; removed.push(m[0]); work = work.replace(m[0], ' '); }
       }
       if (!out.date) {
         var monthIdx = -1, monMatch = null;
@@ -814,7 +843,7 @@ body.locked > *:not(#authScreen){display:none !important}
         if (monthIdx > 0) {
           var dayNum = monMatch[1] ? +monMatch[1] : (monMatch[2] ? +monMatch[2] : today.d);
           var v2 = validDate(today.y, monthIdx, dayNum);
-          if (v2) { out.date = iso(v2.y, v2.m, v2.d); out.dateSpoken = true; work = work.replace(monMatch[0], ' '); }
+          if (v2) { out.date = iso(v2.y, v2.m, v2.d); out.dateSpoken = true; removed.push(monMatch[0]); work = work.replace(monMatch[0], ' '); }
         }
       }
       if (!out.date) {
@@ -827,7 +856,7 @@ body.locked > *:not(#authScreen){display:none !important}
         var dm = work.match(/يوم\s+(\d{1,2})(?!\s*[\d\/\-])/);
         if (dm) {
           var v3 = validDate(today.y, today.m, +dm[1]);
-          if (v3) { out.date = iso(v3.y, v3.m, v3.d); out.dateSpoken = true; work = work.replace(dm[0], ' '); }
+          if (v3) { out.date = iso(v3.y, v3.m, v3.d); out.dateSpoken = true; removed.push(dm[0]); work = work.replace(dm[0], ' '); }
         } else {
           var words = work.trim().split(/\s+/);
           for (var w = 0; w < words.length; w++) {
@@ -858,6 +887,7 @@ body.locked > *:not(#authScreen){display:none !important}
       var am = amountWork.match(/(\d+(?:\.\d+)?)\s*(الف|آلاف|الاف|مليون)/);
       if (am) {
         out.amount = Math.round(parseFloat(am[1]) * SCALES[am[2]]);
+        removed.push(am[0]);
         amountWork = amountWork.replace(am[0], ' ');
       }
       if (out.amount == null) {
@@ -869,6 +899,7 @@ body.locked > *:not(#authScreen){display:none !important}
             if (val > best) best = val;
           }
           out.amount = best;
+          removed.push(String(best));
           amountWork = amountWork.replace(String(best), ' ');
         }
       }
@@ -889,6 +920,9 @@ body.locked > *:not(#authScreen){display:none !important}
         }
         if (seen) out.amount = total + pending;
       }
+
+      // ---------- الملاحظة: الباقي بعد شيل النوع والمبلغ والتاريخ ----------
+      out.note = buildNote(display, removed);
 
       // ---------- تحقق ----------
       if (!out.amount || out.amount <= 0) out.issues.push('missing_amount');
@@ -988,7 +1022,7 @@ body.locked > *:not(#authScreen){display:none !important}
     if(!r.type){ vReset('مش هيتسجل — مفيش نوع واضح'); return; }
     if(!r.amount || r.amount <= 0){ vReset('مش هيتسجل — المبلغ ناقص'); return; }
     var label = TYPE_LABEL[r.type] || r.type;
-    CLOUD.addEntry({type:r.type, amount:r.amount, note:'', entry_date:r.date}).then(function(row){
+    CLOUD.addEntry({type:r.type, amount:r.amount, note:(r.note || ''), entry_date:r.date}).then(function(row){
       state.entries.push(CLOUD.fromRow(row));
       save(); render(); updateReports();
       vReset(r.dateSpoken
