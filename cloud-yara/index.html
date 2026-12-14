@@ -138,10 +138,12 @@ body.locked > *:not(#authScreen){display:none !important}
 .mic-btn.rec{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
 .vstatus{font-size:13px;color:var(--muted);margin:-2px 0 10px;min-height:18px}
 .lastsync{font-size:11px;color:var(--muted);margin-top:2px}
-.stale{position:sticky;top:0;z-index:20;background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:10px 12px;margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.stale-msg{color:#991b1b;font-size:13px;font-weight:700}
-.stale-btns{display:flex;gap:8px}
-.stale-btns button{border:1.5px solid #991b1b;background:#fff;color:#991b1b;border-radius:999px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.sync-pill{position:sticky;top:6px;z-index:20;display:inline-flex;align-items:center;gap:7px;margin:6px 0 10px;border-radius:999px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:700;border:1.5px solid;cursor:pointer}
+.sync-pill.ok{color:#15803d;border-color:#86efac;background:#e8f6ed}
+.sync-pill.stale{color:#b91c1c;border-color:#fca5a5;background:#fdeaea}
+.sync-pill.busy{color:var(--muted);border-color:var(--line);background:#fff}
+.sync-pill .dot{width:9px;height:9px;border-radius:50%;background:currentColor;display:inline-block}
+.ver-badge{position:fixed;bottom:10px;left:10px;z-index:15;background:rgba(15,23,42,.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body class="locked">
@@ -194,13 +196,10 @@ body.locked > *:not(#authScreen){display:none !important}
   </div>
 </header>
 
-<div class="stale" id="staleBar" hidden>
-  <div class="stale-msg">مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة</div>
-  <div class="stale-btns">
-    <button type="button" id="staleRetry">حدّث</button>
-    <button type="button" id="staleRelogin">دخول تاني</button>
-  </div>
-</div>
+<button type="button" class="sync-pill busy" id="syncPill" aria-live="polite">
+  <span class="dot"></span><span id="syncText">بحدّث…</span>
+</button>
+<div class="ver-badge" id="verBadge">v8 · 10 تعديل</div>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
   <div class="rep-head">عندك <b id="migrateCount">0</b> حركة محفوظة على الجهاز ده</div>
@@ -1819,9 +1818,12 @@ body.locked > *:not(#authScreen){display:none !important}
     try { ts = Number(localStorage.getItem(LASTSYNC_KEY) || 0); } catch(e){}
     el.textContent = ts ? ('آخر تحديث ' + fmtClock(ts)) : '';
   }
-  function showStale(on){
-    var bar = document.getElementById('staleBar');
-    if(bar) bar.hidden = !on;
+  function syncState(state){
+    var p = document.getElementById('syncPill');
+    var t = document.getElementById('syncText');
+    if(!p || !t) return;
+    p.className = 'sync-pill ' + state;
+    t.textContent = state === 'ok' ? 'محدّث' : (state === 'stale' ? 'فيه تحديث — دوس' : 'بحدّث…');
   }
 
   /* الحركة متتحسبش محفوظة غير لما ترجع من السيرفر */
@@ -1834,12 +1836,13 @@ body.locked > *:not(#authScreen){display:none !important}
 
   function afterLogin(){
     unlock();
+    syncState('busy');
     return bootstrap().then(function(res){
       if(window.APP){
         window.APP.setPharmacy(res.pharmacy && res.pharmacy.name);
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
-      showStale(false);
+      syncState('ok');
       setLastSync(Date.now());
       showMigrate();
     }).catch(function(err){
@@ -1849,7 +1852,7 @@ body.locked > *:not(#authScreen){display:none !important}
         if(window.APP) window.APP.setEntries([]);
         return;
       }
-      showStale(true);
+      syncState('stale');
       if(window.APP) window.APP.toast('مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة');
     });
   }
@@ -1857,17 +1860,11 @@ body.locked > *:not(#authScreen){display:none !important}
   function busy(id, on){ var b = el(id); if(b){ b.disabled = !!on; b.textContent = on ? 'استنى شوية…' : b.getAttribute('data-label'); } }
 
   function wire(){
-    var staleRetry = document.getElementById('staleRetry');
-    if(staleRetry) staleRetry.addEventListener('click', function(){
-      showStale(false);
+    var pill = document.getElementById('syncPill');
+    if(pill) pill.addEventListener('click', function(){
+      if(!sess()){ lock(); show('loginForm'); return; }
+      syncState('busy');
       afterLogin();
-    });
-    var staleRelogin = document.getElementById('staleRelogin');
-    if(staleRelogin) staleRelogin.addEventListener('click', function(){
-      logout(); lock(); show('loginForm');
-      if(window.APP) window.APP.setEntries([]);
-      showStale(false);
-      note('ادخل تاني بإيميلك وباسوردك.');
     });
     showLastSync();
     document.addEventListener('visibilitychange', function(){
