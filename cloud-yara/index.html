@@ -137,6 +137,11 @@ body.locked > *:not(#authScreen){display:none !important}
 .mic-btn{border:1.5px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:7px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .mic-btn.rec{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
 .vstatus{font-size:13px;color:var(--muted);margin:-2px 0 10px;min-height:18px}
+.lastsync{font-size:11px;color:var(--muted);margin-top:2px}
+.stale{position:sticky;top:0;z-index:20;background:#fee2e2;border:1px solid #fca5a5;border-radius:12px;padding:10px 12px;margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.stale-msg{color:#991b1b;font-size:13px;font-weight:700}
+.stale-btns{display:flex;gap:8px}
+.stale-btns button{border:1.5px solid #991b1b;background:#fff;color:#991b1b;border-radius:999px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body class="locked">
@@ -184,9 +189,18 @@ body.locked > *:not(#authScreen){display:none !important}
     <div>
       <h1>صيدلية دكتورة يارا خلف</h1>
       <div class="sub" id="todayLabel"></div>
+      <div class="lastsync" id="lastSync"></div>
     </div>
   </div>
 </header>
+
+<div class="stale" id="staleBar" hidden>
+  <div class="stale-msg">مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة</div>
+  <div class="stale-btns">
+    <button type="button" id="staleRetry">حدّث</button>
+    <button type="button" id="staleRelogin">دخول تاني</button>
+  </div>
+</div>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
   <div class="rep-head">عندك <b id="migrateCount">0</b> حركة محفوظة على الجهاز ده</div>
@@ -718,8 +732,10 @@ body.locked > *:not(#authScreen){display:none !important}
       });
     } else {
       job = CLOUD.addEntry({type: state.type, amount: amount, note: note, entry_date: date}).then(function(row){
-        state.entries.push(CLOUD.fromRow(row));
-        toast('اتسجلت');
+        return CLOUD.verify(row.id).then(function(){
+          state.entries.push(CLOUD.fromRow(row));
+          toast('اتسجلت');
+        });
       });
     }
     job.then(function(){
@@ -1049,11 +1065,13 @@ body.locked > *:not(#authScreen){display:none !important}
     if(!r.amount || r.amount <= 0){ vReset('مش هيتسجل — المبلغ ناقص'); return; }
     var label = TYPE_LABEL[r.type] || r.type;
     CLOUD.addEntry({type:r.type, amount:r.amount, note:(r.note || ''), entry_date:r.date}).then(function(row){
-      state.entries.push(CLOUD.fromRow(row));
-      save(); render(); updateReports();
-      vReset(r.dateSpoken
-        ? ('اتسجلت ' + label + ' ' + r.amount)
-        : ('اتسجلت بتاريخ النهاردة ' + label + ' ' + r.amount));
+      return CLOUD.verify(row.id).then(function(){
+        state.entries.push(CLOUD.fromRow(row));
+        save(); render(); updateReports();
+        vReset(r.dateSpoken
+          ? ('اتسجلت ' + label + ' ' + r.amount)
+          : ('اتسجلت بتاريخ النهاردة ' + label + ' ' + r.amount));
+      });
     }).catch(function(err){
       vReset(CLOUD.errText(err));
     });
@@ -1780,6 +1798,40 @@ body.locked > *:not(#authScreen){display:none !important}
   function unlock(){ document.body.classList.remove('locked'); el('authScreen').style.display = 'none'; }
   function lock(){ document.body.classList.add('locked'); el('authScreen').style.display = ''; show('loginForm'); note(''); }
 
+  var LASTSYNC_KEY = 'cloud-last-sync-v1';
+
+  function fmtClock(ts){
+    var d = new Date(ts);
+    var hh = d.getHours(), mm = d.getMinutes();
+    var suffix = hh < 12 ? 'ص' : 'م';
+    var h12 = hh % 12; if(h12 === 0) h12 = 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + suffix;
+  }
+  function setLastSync(ts){
+    try { localStorage.setItem(LASTSYNC_KEY, String(ts)); } catch(e){}
+    var el = document.getElementById('lastSync');
+    if(el) el.textContent = 'آخر تحديث ' + fmtClock(ts);
+  }
+  function showLastSync(){
+    var el = document.getElementById('lastSync');
+    if(!el) return;
+    var ts = 0;
+    try { ts = Number(localStorage.getItem(LASTSYNC_KEY) || 0); } catch(e){}
+    el.textContent = ts ? ('آخر تحديث ' + fmtClock(ts)) : '';
+  }
+  function showStale(on){
+    var bar = document.getElementById('staleBar');
+    if(bar) bar.hidden = !on;
+  }
+
+  /* الحركة متتحسبش محفوظة غير لما ترجع من السيرفر */
+  function verifySaved(id){
+    return api('/rest/v1/entries?id=eq.' + encodeURIComponent(id) + '&select=id').then(function(rows){
+      if(!rows || !rows.length) throw new Error('الحركة مش ظاهرة على السيرفر');
+      return true;
+    });
+  }
+
   function afterLogin(){
     unlock();
     return bootstrap().then(function(res){
@@ -1787,6 +1839,8 @@ body.locked > *:not(#authScreen){display:none !important}
         window.APP.setPharmacy(res.pharmacy && res.pharmacy.name);
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
+      showStale(false);
+      setLastSync(Date.now());
       showMigrate();
     }).catch(function(err){
       if(err && err.status === 401){
@@ -1795,13 +1849,34 @@ body.locked > *:not(#authScreen){display:none !important}
         if(window.APP) window.APP.setEntries([]);
         return;
       }
-      if(window.APP) window.APP.toast(errText(err));
+      showStale(true);
+      if(window.APP) window.APP.toast('مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة');
     });
   }
 
   function busy(id, on){ var b = el(id); if(b){ b.disabled = !!on; b.textContent = on ? 'استنى شوية…' : b.getAttribute('data-label'); } }
 
   function wire(){
+    var staleRetry = document.getElementById('staleRetry');
+    if(staleRetry) staleRetry.addEventListener('click', function(){
+      showStale(false);
+      afterLogin();
+    });
+    var staleRelogin = document.getElementById('staleRelogin');
+    if(staleRelogin) staleRelogin.addEventListener('click', function(){
+      logout(); lock(); show('loginForm');
+      if(window.APP) window.APP.setEntries([]);
+      showStale(false);
+      note('ادخل تاني بإيميلك وباسوردك.');
+    });
+    showLastSync();
+    document.addEventListener('visibilitychange', function(){
+      if(document.visibilityState !== 'visible') return;
+      if(!sess()) return;
+      if(document.body.classList.contains('locked')) return;
+      afterLogin();
+    });
+
     el('toSignup').addEventListener('click', function(){ show('signupForm'); note(''); });
     el('toLogin').addEventListener('click', function(){ show('loginForm'); note(''); });
     el('toForgot').addEventListener('click', function(){ show('forgotForm'); note(''); });
@@ -1875,7 +1950,7 @@ body.locked > *:not(#authScreen){display:none !important}
     return true;
   }
 
-  window.CLOUD = {fromRow: fromRow, addEntry: addEntry, addEntries: addEntries, updateEntry: updateEntry, deleteEntry: deleteEntry, errText: errText};
+  window.CLOUD = {fromRow: fromRow, addEntry: addEntry, addEntries: addEntries, updateEntry: updateEntry, deleteEntry: deleteEntry, errText: errText, verify: verifySaved};
 
   wire();
   if(!checkRecovery()){

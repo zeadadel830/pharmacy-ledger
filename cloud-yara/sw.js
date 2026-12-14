@@ -1,4 +1,4 @@
-var CACHE = 'pharmacy-cloud-yara-v6';
+var CACHE = 'pharmacy-cloud-yara-v7';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon-180.png'];
 
 self.addEventListener('install', function(e){
