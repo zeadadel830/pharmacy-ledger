@@ -204,7 +204,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v9 · 11 تعديل</div>
+<div class="ver-badge" id="verBadge">v10 · 12 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -1037,7 +1037,8 @@ body.locked > *:not(#authScreen){display:none !important}
     dropFrame();
     var f = document.createElement('iframe');
     f.setAttribute('aria-hidden','true');
-    f.style.cssText = 'position:absolute;left:-9999px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+    /* fixed جوه الشاشة بدل left:-9999px — العنصر برّه الشاشة كان بيكبّر عرض المستند (scrollWidth) وده اللي بيزحلق/يصبّر الصفحة على iOS أول ما المايك يشتغل */
+    f.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;z-index:-1';
     document.body.appendChild(f);
     var doc = f.contentDocument || f.contentWindow.document;
     doc.open(); doc.write(SR_DOC); doc.close();
@@ -1824,7 +1825,7 @@ body.locked > *:not(#authScreen){display:none !important}
     try { ts = Number(localStorage.getItem(LASTSYNC_KEY) || 0); } catch(e){}
     el.textContent = ts ? ('آخر تحديث ' + fmtClock(ts)) : '';
   }
-  var APP_VERSION = '9';
+  var APP_VERSION = '10';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
