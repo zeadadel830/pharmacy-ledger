@@ -158,6 +158,9 @@ body.locked > *:not(#authScreen){display:none !important}
 .deltanote{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
 .deltanote[hidden]{display:none}
 
+.card.net .delta{color:#d7f0ec}
+.card.net .delta.flat{color:#bfe0db}
+
 </style>
 </head>
 <body class="locked">
@@ -215,7 +218,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v11 · 13 تعديل</div>
+<div class="ver-badge" id="verBadge">v12 · 14 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -1898,7 +1901,7 @@ body.locked > *:not(#authScreen){display:none !important}
     try { ts = Number(localStorage.getItem(LASTSYNC_KEY) || 0); } catch(e){}
     el.textContent = ts ? ('آخر تحديث ' + fmtClock(ts)) : '';
   }
-  var APP_VERSION = '11';
+  var APP_VERSION = '12';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
