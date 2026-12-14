@@ -131,6 +131,15 @@ body.locked > *:not(#authScreen){display:none !important}
 .auth-note{font-size:13px;color:var(--brand);margin-top:10px;min-height:18px;line-height:1.7}
 .sec-list{margin:0;padding:0 18px 0 0;font-size:14px;line-height:1.95;color:var(--ink)}
 .sec-list li{margin-bottom:3px}
+.vrefresh{position:fixed;bottom:12px;right:12px;z-index:30;width:48px;height:48px;padding:0;border-radius:999px;border:0;cursor:pointer;background:#0f6b5a;color:#fff;font-size:23px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(15,107,90,.32);font-family:inherit}
+.vrefresh.red{background:#b4392b;box-shadow:0 3px 10px rgba(180,57,43,.38)}
+.vrefresh:active{transform:scale(.94)}
+.vrefresh.busy{animation:vspin .9s linear infinite}
+@keyframes vspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.ver-badge{position:fixed;bottom:12px;left:12px;z-index:30;background:rgba(15,23,42,.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;font-variant-numeric:tabular-nums}
+.syncfail{position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px;padding:10px 12px;border-radius:14px;background:#fdeaea;border:1.5px solid #fca5a5;color:#b91c1c;font-size:13px;font-weight:700}
+.syncfail[hidden]{display:none}
+.syncfail button{font-family:inherit;font-size:12.5px;font-weight:800;border-radius:999px;padding:6px 12px;border:1.5px solid currentColor;background:#fff;color:inherit;cursor:pointer}
 </style>
 </head>
 <body class="locked">
@@ -181,6 +190,14 @@ body.locked > *:not(#authScreen){display:none !important}
     </div>
   </div>
 </header>
+
+<div class="syncfail" id="syncFail" hidden>
+  <span>مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة</span>
+  <button type="button" id="sfRetry">حدّث</button>
+  <button type="button" id="sfLogin">دخول تاني</button>
+</div>
+<div class="ver-badge" id="verBadge">v9 · 11 تعديل</div>
+<button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
   <div class="rep-head">عندك <b id="migrateCount">0</b> حركة محفوظة على الجهاز ده</div>
@@ -1349,11 +1366,13 @@ body.locked > *:not(#authScreen){display:none !important}
 
   function afterLogin(){
     unlock();
+    syncState('busy');
     return bootstrap().then(function(res){
       if(window.APP){
         window.APP.setPharmacy(res.pharmacy && res.pharmacy.name);
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
+      syncState('ok');
       showMigrate();
     }).catch(function(err){
       if(err && err.status === 401){
@@ -1362,13 +1381,71 @@ body.locked > *:not(#authScreen){display:none !important}
         if(window.APP) window.APP.setEntries([]);
         return;
       }
-      if(window.APP) window.APP.toast(errText(err));
+      syncState('stale');
+      if(window.APP) window.APP.toast('مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة');
     });
   }
 
   function busy(id, on){ var b = el(id); if(b){ b.disabled = !!on; b.textContent = on ? 'استنى شوية…' : b.getAttribute('data-label'); } }
 
+  var APP_VERSION = '9';
+  function syncState(state){
+    var b = document.getElementById('verRefresh');
+    var f = document.getElementById('syncFail');
+    if(b) b.classList.toggle('busy', state === 'busy');
+    if(f) f.hidden = (state !== 'stale');
+  }
+
+  /* الزرار الدايري: أخضر = آخر نسخة، أحمر = فيه نسخة أحدث */
+  function checkVersion(){
+    var b = document.getElementById('verRefresh');
+    if(!b) return;
+    fetch('version.json?_=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
+      if(!v || !v.version) return;
+      var newer = String(v.version) !== APP_VERSION;
+      b.classList.toggle('red', newer);
+      b.title = newer ? ('فيه نسخة أحدث (' + v.version + ') — دوس للتحديث') : ('انت على آخر نسخة (' + APP_VERSION + ')');
+      b.setAttribute('aria-label', b.title);
+    }).catch(function(){});
+  }
+
+  function refreshApp(){
+    var b = document.getElementById('verRefresh');
+    if(!b) return;
+    if(!b.classList.contains('red')){
+      if(window.APP && window.APP.toast) window.APP.toast('انت على آخر نسخة (v' + APP_VERSION + ')');
+      checkVersion();
+      return;
+    }
+    if(window.APP && window.APP.toast) window.APP.toast('بيجيب النسخة الجديدة…');
+    b.classList.add('busy');
+    Promise.all(['index.html', 'version.json'].map(function(u){
+      return fetch(u, { cache: 'reload' }).catch(function(){ return null; });
+    })).then(function(){
+      if(navigator.serviceWorker && navigator.serviceWorker.getRegistration){
+        return navigator.serviceWorker.getRegistration().then(function(r){ return r ? r.update() : null; }).catch(function(){});
+      }
+    }).then(function(){ location.replace(location.pathname + '?v=' + Date.now()); });
+  }
+
   function wire(){
+    var rbtn = document.getElementById('verRefresh');
+    if(rbtn) rbtn.addEventListener('click', refreshApp);
+    var sfRetry = document.getElementById('sfRetry');
+    if(sfRetry) sfRetry.addEventListener('click', function(){
+      if(!sess()){ lock(); show('loginForm'); return; }
+      afterLogin();
+    });
+    var sfLogin = document.getElementById('sfLogin');
+    if(sfLogin) sfLogin.addEventListener('click', function(){ logout(); lock(); show('loginForm'); });
+    checkVersion();
+    document.addEventListener('visibilitychange', function(){
+      if(document.visibilityState !== 'visible') return;
+      if(!sess()) return;
+      if(document.body.classList.contains('locked')) return;
+      checkVersion();
+      afterLogin();
+    });
     el('toSignup').addEventListener('click', function(){ show('signupForm'); note(''); });
     el('toLogin').addEventListener('click', function(){ show('loginForm'); note(''); });
     el('toForgot').addEventListener('click', function(){ show('forgotForm'); note(''); });
