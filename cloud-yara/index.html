@@ -172,6 +172,16 @@ body.locked > *:not(#authScreen){display:none !important}
 .dl-btn{width:100%;margin-top:6px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:12px;padding:9px 12px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .dl-btn:active{transform:scale(.99)}
 
+.vprev{margin:6px 0 10px;border:1.5px solid var(--brand);background:#f0fdfa;border-radius:14px;padding:10px 12px}
+.vprev[hidden]{display:none}
+.vp-line{font-size:14px;font-weight:700;color:#0f766e;line-height:1.7}
+.vp-line small{display:block;font-weight:600;color:#b45309;font-size:12px;margin-top:4px}
+.vp-btns{display:flex;gap:8px;margin-top:8px}
+.vp-btns button{flex:1;font-family:inherit;font-size:13.5px;font-weight:800;border-radius:12px;padding:9px 10px;cursor:pointer}
+.vp-ok{background:var(--brand);color:#fff;border:0}
+.vp-ok:disabled{opacity:.5}
+.vp-edit{background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
+
 </style>
 </head>
 <body class="locked">
@@ -229,7 +239,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v17 · 19 تعديل</div>
+<div class="ver-badge" id="verBadge">v18 · 20 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -268,6 +278,13 @@ body.locked > *:not(#authScreen){display:none !important}
 
 <div class="section-title"><span>سجّل حركة</span><button type="button" id="voiceBtn" class="mic-btn" hidden>🎤 سجّل بالصوت</button><span class="hint" id="editHint"></span></div>
 <div class="vstatus" id="voiceStatus"></div>
+<div class="vprev" id="voicePreview" hidden>
+  <div class="vp-line" id="vpLine"></div>
+  <div class="vp-btns">
+    <button type="button" class="vp-ok" id="vpSave">سجّل</button>
+    <button type="button" class="vp-edit" id="vpEdit">عدّل</button>
+  </div>
+</div>
 
 <form id="entryForm" autocomplete="off">
   <div class="types" role="group" aria-label="نوع الحركة">
@@ -998,6 +1015,15 @@ body.locked > *:not(#authScreen){display:none !important}
         });
       }
       var money = cands.filter(function (c) { return !c.invoice; });
+      // تاريخ من غير شرطة: «يوم 16 12» — آخر رقمين لو شكلهم يوم/شهر
+      if (!out.dateSpoken && money.length >= 2) {
+        var tail2 = money.slice(-2), x1 = tail2[0].val, x2 = tail2[1].val;
+        var sp = null;
+        if (x1 > 12 && x2 <= 12) sp = validDate(today.y, x2, x1);
+        else if (x2 > 12 && x1 <= 12) sp = validDate(today.y, x1, x2);
+        else sp = validDate(today.y, x2, x1);
+        if (sp) { out.date = iso(sp.y, sp.m, sp.d); out.dateSpoken = true; money = money.slice(0, -2); }
+      }
       var withCur = money.filter(function (c) { return c.currency; });
       var chosen = null;
       if (withCur.length === 1) {
@@ -1063,6 +1089,18 @@ body.locked > *:not(#authScreen){display:none !important}
   // iOS Safari مش بيرجع يشغّل webkitSpeechRecognition في نفس المستند، فبنعمل مستند جديد
   // لكل جلسة ونقفله بعدها عشان المايك يتحرر. نفس طريقة الآلة الحاسبة v9.
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  document.getElementById('vpSave').addEventListener('click', function(){ if(vPending) vCommit(vPending); });
+  document.getElementById('vpEdit').addEventListener('click', function(){
+    if(!vPending) return;
+    var r = vPending;
+    if(r.type) setType(r.type);
+    var a = document.getElementById('amount'); if(a) a.value = (r.amount || '');
+    var n = document.getElementById('note'); if(n) n.value = (r.note || '');
+    if(r.date) dateEntry.set(r.date);
+    vHidePreview();
+    var f = document.getElementById('entryForm');
+    if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
+  });
   var vBtn = document.getElementById('voiceBtn');
   var vStatus = document.getElementById('voiceStatus');
   var frame = null, session = null;
@@ -1137,18 +1175,44 @@ body.locked > *:not(#authScreen){display:none !important}
     if(msg) toast(msg);
   }
 
+  var vPending = null;
+
+  function vHidePreview(){
+    var p = document.getElementById('voicePreview');
+    if(p) p.hidden = true;
+    vPending = null;
+  }
+
+  /* بنوريه اللي فهمناه الأول، وهو يأكد أو يعدّل */
+  function vPreview(r){
+    var p = document.getElementById('voicePreview'), line = document.getElementById('vpLine');
+    if(!p || !line) return;
+    vPending = r;
+    var bits = [];
+    if(r.amount) bits.push('مبلغ ' + money(r.amount) + ' ج.م');
+    if(r.type) bits.push(TYPE_LABEL[r.type] || r.type);
+    if(r.date) bits.push(r.date.split('-').reverse().join('/'));
+    var warn = '';
+    if(r.issues.indexOf('bad_date') >= 0) warn = 'التاريخ مش مفهوم — هيتسجل بتاريخ النهاردة';
+    else if(r.issues.indexOf('ambiguous_amount') >= 0) warn = 'فيه أكتر من رقم' + ((r.amounts && r.amounts.length) ? (' (' + r.amounts.join(' و ') + ')') : '') + ' — أنهي واحد المبلغ؟ عدّل لو مش صح';
+    else if(!r.type) warn = 'النوع مش واضح — اختار النوع من تحت';
+    else if(!r.amount || r.amount <= 0) warn = 'المبلغ ناقص';
+    line.innerHTML = '<b>هيتسجل:</b> ' + esc(bits.join(' · ')) + (warn ? '<small>' + esc(warn) + '</small>' : '');
+    p.hidden = false;
+    var ok = document.getElementById('vpSave');
+    if(ok) ok.disabled = !(r.amount > 0 && r.type);
+  }
+
   function vSave(text){
     var r = VoiceParse(text, todayISO());
     vStatus.textContent = '«' + text + '»';
-    if(r.issues.indexOf('bad_date') >= 0){ vReset('مش هيتسجل — التاريخ مش صح (زي ٣١/٢)'); return; }
-    if(r.issues.indexOf('ambiguous_amount') >= 0){
-      var nums = (r.amounts && r.amounts.length) ? (' (' + r.amounts.join(' و ') + ')') : '';
-      vReset('مش هيتسجل — فيه أكتر من رقم' + nums + '. قول المبلغ وبعده كلمة جنيه');
-      return;
-    }
-    if(!r.type){ vReset('مش هيتسجل — مفيش نوع واضح'); return; }
-    if(!r.amount || r.amount <= 0){ vReset('مش هيتسجل — المبلغ ناقص'); return; }
+    vPreview(r);
+  }
+
+  function vCommit(r){
+    if(!r || !r.type || !(r.amount > 0)){ toast('لسه ناقص — كمّل المبلغ والنوع'); return; }
     var label = TYPE_LABEL[r.type] || r.type;
+    vHidePreview();
     CLOUD.addEntry({type:r.type, amount:r.amount, note:(r.note || ''), entry_date:r.date}).then(function(row){
       return CLOUD.verify(row.id).then(function(){
         state.entries.push(CLOUD.fromRow(row));
@@ -2045,7 +2109,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '17';
+  var APP_VERSION = '18';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
