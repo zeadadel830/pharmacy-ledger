@@ -1,4 +1,4 @@
-var CACHE = 'pharmacy-cloud-v7';
+var CACHE = 'pharmacy-cloud-v8';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon-180.png'];
 
 self.addEventListener('install', function(e){

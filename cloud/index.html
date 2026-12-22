@@ -218,7 +218,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v13 · 15 تعديل</div>
+<div class="ver-badge" id="verBadge">v14 · 16 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -1479,6 +1479,7 @@ body.locked > *:not(#authScreen){display:none !important}
   function busy(id, on){ var b = el(id); if(b){ b.disabled = !!on; b.textContent = on ? 'استنى شوية…' : b.getAttribute('data-label'); } }
 
   /* ===== مزامنة البيانات: نسخة كاملة على السيرفر + ملف على الجهاز ===== */
+  function say(m){ try{ if(window.APP && window.APP.toast) window.APP.toast(m); }catch(e){} }
   var BAK_KEY = 'cloud-backup-last-v1';
   var BAK_STALE_DAYS = 5;
 
@@ -1540,7 +1541,7 @@ body.locked > *:not(#authScreen){display:none !important}
   function runBackup(){
     var b = document.getElementById('backupBtn');
     if(!sess()){ lock(); show('loginForm'); return; }
-    if(!USER || !USER.id){ toast('استنى التحميل يخلص وجرّب تاني'); return; }
+    if(!USER || !USER.id){ say('استنى التحميل يخلص وجرّب تاني'); return; }
     if(b) b.disabled = true;
     fetchEntries().then(function(rows){
       var json = bakJSON(rows);
@@ -1550,14 +1551,14 @@ body.locked > *:not(#authScreen){display:none !important}
         method: 'POST', headers: {'x-upsert': 'true'}, body: json
       }).then(function(){
         bakSet(Date.now()); bakPaint();
-        toast('اتعملت نسخة كاملة (' + json.count + ' حركة) — على السيرفر وعلى جهازك');
+        say('اتعملت نسخة كاملة (' + json.count + ' حركة) — على السيرفر وعلى جهازك');
       });
     }).catch(function(err){
-      toast('الملف نزل على جهازك، بس الرفع للسيرفر فشل — جرّب تاني: ' + errText(err));
-    }).then(function(){ if(b) b.disabled = false; });
+      say('الملف نزل على جهازك، بس الرفع للسيرفر فشل — جرّب تاني: ' + errText(err));
+    }).then(function(){ if(b) b.disabled = false; }, function(){ if(b) b.disabled = false; });
   }
 
-  var APP_VERSION = '13';
+  var APP_VERSION = '14';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
