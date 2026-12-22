@@ -92,6 +92,7 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 .row .mid{flex:1;min-width:0}
 .row .t1{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .t2{font-size:12px;color:var(--muted);margin-top:1px}
+.row .t3{font-size:12.5px;color:var(--ink);opacity:.82;margin-top:3px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.5}
 .row .amt{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr}
 .amt.sale{color:var(--in)}
 .amt.purchase,.amt.expense{color:var(--out)}
@@ -161,6 +162,13 @@ body.locked > *:not(#authScreen){display:none !important}
 .card.net .delta{color:#d7f0ec}
 .card.net .delta.flat{color:#bfe0db}
 
+.sync-data{width:100%;margin-top:8px;display:flex;align-items:center;gap:10px;text-align:right;border-radius:14px;padding:11px 13px;font-family:inherit;cursor:pointer;border:1.5px solid #86efac;background:#e8f6ed;color:#15803d}
+.sync-data b{display:block;font-size:14px;font-weight:800}
+.sync-data small{display:block;font-size:11.5px;font-weight:600;opacity:.85;margin-top:2px}
+.sync-data .sd-ico{font-size:18px;line-height:1;flex:0 0 auto}
+.sync-data.red{border-color:#fca5a5;background:#fdeaea;color:#b91c1c}
+.sync-data:disabled{opacity:.6}
+
 </style>
 </head>
 <body class="locked">
@@ -218,7 +226,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v12 · 14 تعديل</div>
+<div class="ver-badge" id="verBadge">v13 · 15 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -249,6 +257,10 @@ body.locked > *:not(#authScreen){display:none !important}
 </div>
 <div class="deltanote" id="deltaNote" hidden>المقارنة مع الشهر اللي فات هتظهر أول ما يكون عندك حركات مسجّلة فيه</div>
 <button type="button" class="wa-share" id="waShareBtn">📤 شارك ملخص الشهر على واتساب</button>
+<button type="button" class="sync-data" id="backupBtn">
+  <span class="sd-ico">☁️</span>
+  <span class="sd-txt"><b>مزامنة البيانات</b><small id="backupLast">لسه مفيش مزامنة</small></span>
+</button>
 
 <div class="section-title"><span>سجّل حركة</span><button type="button" id="voiceBtn" class="mic-btn" hidden>🎤 سجّل بالصوت</button><span class="hint" id="editHint"></span></div>
 <div class="vstatus" id="voiceStatus"></div>
@@ -662,11 +674,12 @@ body.locked > *:not(#authScreen){display:none !important}
       return;
     }
     list.innerHTML = rows.map(function(e){
-      var label = e.note && e.note.trim() ? e.note.trim() : TYPE_LABEL[e.type];
+      var note = e.note && e.note.trim() ? e.note.trim() : '';
       var d = e.date === today ? 'النهاردة' : e.date.split('-').reverse().join('/');
       return '<li class="row" data-id="' + e.id + '">' +
         '<div class="badge ' + e.type + '">' + TYPE_ICON[e.type] + '</div>' +
-        '<div class="mid"><div class="t1">' + esc(label) + '</div><div class="t2">' + TYPE_LABEL[e.type] + ' · ' + d + '</div></div>' +
+        '<div class="mid"><div class="t1">' + esc(TYPE_LABEL[e.type]) + '</div><div class="t2">' + esc(d) + '</div>' +
+          (note ? '<div class="t3">' + esc(note) + '</div>' : '') + '</div>' +
         '<div class="amt ' + e.type + '">' + (isIn(e) ? '+' : '−') + money(e.amount) + '</div>' +
         '<button class="icon-btn" data-act="edit" data-id="' + e.id + '" aria-label="تعديل">✎</button>' +
         '<button class="icon-btn" data-act="del" data-id="' + e.id + '" aria-label="حذف">✕</button>' +
@@ -1010,8 +1023,14 @@ body.locked > *:not(#authScreen){display:none !important}
         if (seen) out.amount = total + pending;
       }
 
-      // ---------- الملاحظة: الباقي بعد شيل النوع والمبلغ والتاريخ ----------
-      out.note = buildNote(display, removed, cands.filter(function (c) { return c.invoice; }).map(function (c) { return c.raw; }));
+      // ---------- الملاحظة: كلمة النوع اللي اتقالت + الباقي، من غير أي تاريخ ----------
+      var rest = buildNote(display, removed, cands.filter(function (c) { return c.invoice; }).map(function (c) { return c.raw; }));
+      // أي حاجة شكلها تاريخ تتشال من الملاحظة مهما كان شكلها
+      rest = String(rest || '')
+        .replace(/\d{1,4}\s*[\/\-\.]\s*\d{1,2}(?:\s*[\/\-\.]\s*\d{2,4})?/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+      var typeWord = out.type ? (TYPE_LABEL[out.type] || '') : '';
+      out.note = (typeWord + (rest ? ' ' + rest : '')).slice(0, 60).trim();
 
       // ---------- تحقق ----------
       if (!out.amount || out.amount <= 0) out.issues.push('missing_amount');
@@ -1901,7 +1920,86 @@ body.locked > *:not(#authScreen){display:none !important}
     try { ts = Number(localStorage.getItem(LASTSYNC_KEY) || 0); } catch(e){}
     el.textContent = ts ? ('آخر تحديث ' + fmtClock(ts)) : '';
   }
-  var APP_VERSION = '12';
+  /* ===== مزامنة البيانات: نسخة كاملة على السيرفر + ملف على الجهاز ===== */
+  var BAK_KEY = 'cloud-backup-last-v1';
+  var BAK_STALE_DAYS = 5;
+
+  function bakMap(){ try{ return JSON.parse(localStorage.getItem(BAK_KEY) || '{}') || {}; } catch(e){ return {}; } }
+  function bakAt(){
+    if(!USER || !USER.id) return 0;
+    return Number(bakMap()[USER.id] || 0);
+  }
+  function bakSet(ts){
+    if(!USER || !USER.id) return;
+    var m = bakMap(); m[USER.id] = ts;
+    try{ localStorage.setItem(BAK_KEY, JSON.stringify(m)); }catch(e){}
+  }
+  function bakDay(ts){
+    var d = new Date(ts), now = new Date();
+    var MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    var same = function(a, b){ return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); };
+    if(same(d, now)) return 'النهاردة ' + fmtClock(ts);
+    if(same(d, new Date(now.getTime() - 864e5))) return 'امبارح ' + fmtClock(ts);
+    return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : '') + ' — ' + fmtClock(ts);
+  }
+  function bakPaint(){
+    var b = document.getElementById('backupBtn'), l = document.getElementById('backupLast');
+    if(!b || !l) return;
+    var at = bakAt();
+    var stale = !at || (Date.now() - at) > BAK_STALE_DAYS * 864e5;
+    b.classList.toggle('red', stale);
+    b.title = stale ? 'عدّى أكتر من ٥ أيام على آخر مزامنة' : 'آخر مزامنة قريبة';
+    l.textContent = at ? ('آخر مزامنة: ' + bakDay(at)) : 'لسه مفيش مزامنة';
+  }
+  function bakJSON(rows){
+    return {
+      app: 'pharmacy-ledger',
+      app_version: APP_VERSION,
+      exported_at: new Date().toISOString(),
+      pharmacy: PHARM ? {id: PHARM.id, name: PHARM.name} : null,
+      user_id: USER ? USER.id : null,
+      count: (rows || []).length,
+      entries: (rows || []).map(function(r){
+        return {id: r.id, type: r.type, amount: Number(r.amount), note: r.note || '', entry_date: r.entry_date, created_at: r.created_at};
+      })
+    };
+  }
+  function bakDownload(json, name){
+    try{
+      var blob = new Blob([JSON.stringify(json, null, 2)], {type: 'application/json'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ try{ URL.revokeObjectURL(url); if(a.parentNode) a.parentNode.removeChild(a); }catch(e){} }, 5000);
+      return true;
+    }catch(e){ return false; }
+  }
+  function bakStamp(){
+    var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function runBackup(){
+    var b = document.getElementById('backupBtn');
+    if(!sess()){ lock(); show('loginForm'); return; }
+    if(!USER || !USER.id){ toast('استنى التحميل يخلص وجرّب تاني'); return; }
+    if(b) b.disabled = true;
+    fetchEntries().then(function(rows){
+      var json = bakJSON(rows);
+      var stamp = bakStamp();
+      bakDownload(json, 'نسخة-حسابات-' + stamp.slice(0,10) + '.json');
+      return api('/storage/v1/object/backups/' + encodeURIComponent(USER.id) + '/backup-' + stamp + '.json', {
+        method: 'POST', headers: {'x-upsert': 'true'}, body: json
+      }).then(function(){
+        bakSet(Date.now()); bakPaint();
+        toast('اتعملت نسخة كاملة (' + json.count + ' حركة) — على السيرفر وعلى جهازك');
+      });
+    }).catch(function(err){
+      toast('الملف نزل على جهازك، بس الرفع للسيرفر فشل — جرّب تاني: ' + errText(err));
+    }).then(function(){ if(b) b.disabled = false; });
+  }
+
+  var APP_VERSION = '13';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -1958,6 +2056,7 @@ body.locked > *:not(#authScreen){display:none !important}
         window.APP.setEntries((res.entries || []).map(fromRow));
       }
       syncState('ok');
+      bakPaint();
       setLastSync(Date.now());
       showMigrate();
     }).catch(function(err){
@@ -1975,6 +2074,8 @@ body.locked > *:not(#authScreen){display:none !important}
   function busy(id, on){ var b = el(id); if(b){ b.disabled = !!on; b.textContent = on ? 'استنى شوية…' : b.getAttribute('data-label'); } }
 
   function wire(){
+    var bbtn = document.getElementById('backupBtn');
+    if(bbtn) bbtn.addEventListener('click', runBackup);
     var rbtn = document.getElementById('verRefresh');
     if(rbtn) rbtn.addEventListener('click', refreshApp);
     var sfRetry = document.getElementById('sfRetry');
