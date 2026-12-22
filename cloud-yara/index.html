@@ -182,6 +182,21 @@ body.locked > *:not(#authScreen){display:none !important}
 .vp-ok:disabled{opacity:.5}
 .vp-edit{background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
 
+.diag{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:10px}
+.diag[hidden]{display:none}
+.diag-card{background:#fff;border-radius:18px;width:100%;max-width:520px;padding:14px;max-height:82vh;display:flex;flex-direction:column;gap:8px;direction:rtl}
+.diag-head{display:flex;align-items:center;justify-content:space-between;font-size:16px}
+.diag-head button{font-family:inherit;font-size:13px;font-weight:700;border:0;background:#f1f5f9;border-radius:10px;padding:7px 12px;cursor:pointer}
+.diag-sub{font-size:11.5px;color:var(--muted)}
+.diag-list{overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.6}
+.diag-item{border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:#fbfcfd}
+.diag-item b{display:block;font-size:12.5px}
+.diag-item span{color:var(--muted);font-size:11px}
+.diag-btns{display:flex;gap:8px}
+.diag-btns button{flex:1;font-family:inherit;font-size:13px;font-weight:800;border-radius:12px;padding:10px;cursor:pointer}
+.diag-copy{background:var(--brand);color:#fff;border:0}
+.diag-clear{background:#fff;color:#b91c1c;border:1.5px solid #fca5a5}
+
 </style>
 </head>
 <body class="locked">
@@ -239,7 +254,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v18 · 20 تعديل</div>
+<div class="ver-badge" id="verBadge">v19 · 21 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -347,6 +362,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button class="tool-btn" id="photoBtn">صورة الصيدلية<span>من الكاميرا أو الصور</span></button>
   <button class="tool-btn" id="photoRemoveBtn">امسح صورة الصيدلية<span>ترجع الأيقونة الافتراضية</span></button>
   <button class="tool-btn" id="securityBtn">الأمان<span>مين يقدر يشوف بياناتك</span></button>
+  <button class="tool-btn" id="diagBtn">تشخيص<span>آخر الأخطاء اللي حصلت</span></button>
   <button class="tool-btn" id="logoutBtn">خروج من الحساب<span>تقفل الجلسة على الجهاز</span></button>
 </div>
 
@@ -1197,6 +1213,7 @@ body.locked > *:not(#authScreen){display:none !important}
     else if(r.issues.indexOf('ambiguous_amount') >= 0) warn = 'فيه أكتر من رقم' + ((r.amounts && r.amounts.length) ? (' (' + r.amounts.join(' و ') + ')') : '') + ' — أنهي واحد المبلغ؟ عدّل لو مش صح';
     else if(!r.type) warn = 'النوع مش واضح — اختار النوع من تحت';
     else if(!r.amount || r.amount <= 0) warn = 'المبلغ ناقص';
+    if(r.issues && r.issues.length && window.DIAG) DIAG.log('تحليل صوت', r.issues.join(', '));
     line.innerHTML = '<b>هيتسجل:</b> ' + esc(bits.join(' · ')) + (warn ? '<small>' + esc(warn) + '</small>' : '');
     p.hidden = false;
     var ok = document.getElementById('vpSave');
@@ -1222,7 +1239,9 @@ body.locked > *:not(#authScreen){display:none !important}
           : ('اتسجلت بتاريخ النهاردة ' + label + ' ' + r.amount));
       });
     }).catch(function(err){
-      vReset(CLOUD.errText(err));
+      var m = CLOUD.errText(err);
+      if(window.DIAG) DIAG.log('حفظ حركة', m);
+      vReset(m);
     });
   }
 
@@ -1332,7 +1351,7 @@ body.locked > *:not(#authScreen){display:none !important}
       CLOUD.deleteEntry(id).then(function(){
         state.entries = state.entries.filter(function(e){ return e.id !== id; });
         save(); render(); updateReports(); toast('اتحذفت');
-      }).catch(function(err){ toast(CLOUD.errText(err)); });
+      }).catch(function(err){ var m = CLOUD.errText(err); if(window.DIAG) DIAG.log('حفظ حركة', m); toast(m); });
     } else {
       state.editingId = id;
       setType(entry.type);
@@ -2088,6 +2107,7 @@ body.locked > *:not(#authScreen){display:none !important}
       say('تمت المزامنة على حسابك — ' + (USER.email || '') + ' — ' + bakDay(ts) + ' (' + count + ' حركة)');
     }).catch(function(err){
       var why = errText(err);
+      if(window.DIAG) DIAG.log('مزامنة', why);
       bakBtnState('fail', 'فشلت: ' + why);
       var bb = document.getElementById('backupBtn');
       if(bb) bb.classList.add('red');
@@ -2109,7 +2129,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '18';
+  var APP_VERSION = '19';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2177,6 +2197,7 @@ body.locked > *:not(#authScreen){display:none !important}
         return;
       }
       syncState('stale');
+      if(window.DIAG) DIAG.log('تحميل من السيرفر', errText(err));
       if(window.APP) window.APP.toast('مش قادر أحمّل من السيرفر — اللي على الشاشة نسخة قديمة');
     });
   }
@@ -2291,6 +2312,84 @@ body.locked > *:not(#authScreen){display:none !important}
   }
 })();
 
+</script>
+
+<div class="diag" id="diagPanel" hidden>
+  <div class="diag-card">
+    <div class="diag-head"><b>تشخيص التطبيق</b><button type="button" id="diagClose">اقفل</button></div>
+    <div class="diag-sub">آخر ٢٠ حاجة حصلت فيها مشكلة (محفوظة على الجهاز)</div>
+    <div class="diag-list" id="diagList"></div>
+    <div class="diag-btns">
+      <button type="button" class="diag-copy" id="diagCopy">انسخ التشخيص</button>
+      <button type="button" class="diag-clear" id="diagClear">امسح السجل</button>
+    </div>
+  </div>
+</div>
+<script>
+/* ===== تشخيص: آخر الأخطاء محفوظة على الجهاز ===== */
+(function(){
+  var KEY = 'cloud-diag-v1', MAX = 20;
+  function read(){ try { return JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch(e){ return []; } }
+  function save(list){ try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch(e){} }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function stamp(d){
+    return d.getDate() + '/' + pad(d.getMonth()+1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function log(op, msg){
+    try {
+      var list = read();
+      list.unshift({ t: Date.now(), op: String(op || 'عام'), msg: String(msg || '').slice(0, 200), on: (navigator.onLine ? 1 : 0) });
+      save(list);
+    } catch(e){}
+  }
+  function paint(){
+    var box = document.getElementById('diagList');
+    if(!box) return;
+    var list = read();
+    if(!list.length){ box.innerHTML = '<div class="diag-item"><b>مفيش أخطاء مسجلة</b><span>لو حصلت مشكلة هتظهر هنا</span></div>'; return; }
+    box.innerHTML = list.map(function(x){
+      var d = new Date(x.t);
+      return '<div class="diag-item"><b>' + x.op + '</b>' +
+        '<span>' + stamp(d) + ' · ' + (x.on ? 'متصل بالسيرفر' : 'مفيش نت') + '</span>' +
+        '<div>' + String(x.msg).replace(/[<>&]/g, function(c){ return ({'<':'&lt;','>':'&gt;','&':'&amp;'})[c]; }) + '</div></div>';
+    }).join('');
+  }
+  function open(){ var p = document.getElementById('diagPanel'); if(p){ paint(); p.hidden = false; } }
+  function close(){ var p = document.getElementById('diagPanel'); if(p) p.hidden = true; }
+  function copyText(){
+    var list = read();
+    var lines = list.map(function(x){
+      var d = new Date(x.t);
+      return stamp(d) + ' | ' + x.op + ' | ' + (x.on ? 'online' : 'offline') + ' | ' + x.msg;
+    });
+    var txt = 'تشخيص حسابات الصيدلية — v' + (window.APP_VERSION || '') + '\n' + (lines.length ? lines.join('\n') : 'مفيش أخطاء');
+    var done = function(ok){
+      if(window.APP && window.APP.toast) window.APP.toast(ok ? 'اتنسخ — ابعته لزياد' : 'مش قادر أنسخ — علّق وانسخ');
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ done(true); }, function(){ done(false); });
+    } else {
+      try {
+        var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove(); done(true);
+      } catch(e){ done(false); }
+    }
+  }
+  window.DIAG = { log: log, open: open, close: close };
+  window.addEventListener('error', function(ev){ log('خطأ صفحة', (ev && ev.message) || 'خطأ غير معروف'); });
+  window.addEventListener('unhandledrejection', function(ev){
+    var r = ev && ev.reason; log('وعد فشل', (r && (r.message || r)) || 'من غير سبب');
+  });
+  document.addEventListener('DOMContentLoaded', function(){
+    var b = document.getElementById('diagBtn'); if(b) b.addEventListener('click', open);
+    var c = document.getElementById('diagClose'); if(c) c.addEventListener('click', close);
+    var cp = document.getElementById('diagCopy'); if(cp) cp.addEventListener('click', copyText);
+    var cl = document.getElementById('diagClear');
+    if(cl) cl.addEventListener('click', function(){ save([]); paint(); });
+    var p = document.getElementById('diagPanel');
+    if(p) p.addEventListener('click', function(ev){ if(ev.target === p) close(); });
+  });
+})();
 </script>
 </body>
 </html>
