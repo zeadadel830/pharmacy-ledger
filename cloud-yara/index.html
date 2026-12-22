@@ -229,7 +229,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v16 · 18 تعديل</div>
+<div class="ver-badge" id="verBadge">v17 · 19 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -2025,6 +2025,8 @@ body.locked > *:not(#authScreen){display:none !important}
     }).catch(function(err){
       var why = errText(err);
       bakBtnState('fail', 'فشلت: ' + why);
+      var bb = document.getElementById('backupBtn');
+      if(bb) bb.classList.add('red');
       say('المزامنة فشلت — ' + why);
     });
   }
@@ -2043,7 +2045,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '16';
+  var APP_VERSION = '17';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');

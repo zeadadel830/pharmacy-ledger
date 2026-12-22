@@ -1571,6 +1571,8 @@ body.locked > *:not(#authScreen){display:none !important}
     }).catch(function(err){
       var why = errText(err);
       bakBtnState('fail', 'فشلت: ' + why);
+      var bb = document.getElementById('backupBtn');
+      if(bb) bb.classList.add('red');
       say('المزامنة فشلت — ' + why);
     });
   }
