@@ -226,7 +226,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v14 · 16 تعديل</div>
+<div class="ver-badge" id="verBadge">v15 · 17 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -828,9 +828,9 @@ body.locked > *:not(#authScreen){display:none !important}
     var MONTHS = ['يناير','فبراير','مارس','ابريل','مايو','يونيو','يوليو','اغسطس','سبتمبر','اكتوبر','نوفمبر','ديسمبر'];
 
     var TYPE_WORDS = {
-      sale: ['مبيعات','مبيعاتي','بيع','بيوع','وارد','ايراد','ايرادات','دخل'],
-      purchase: ['مشتريات','مشتروات','شرا','شراء','مورد','موردين','بضاعه','توريد'],
-      expense: ['مصروفات','مصروف','مصاريف','صرفت','فاتوره','كهربا','كهرباء','مياه','ايجار','مرتب','مرتبات','رواتب','نت','انترنت','صيانه']
+      sale: ['مبيعات','مبيعت','مبيعه','مبيعاتي','بيع','بيعت','بيوع','وارد','ايراد','ايرادات','دخل'],
+      purchase: ['مشتريات','مشتريت','مشتروت','مشتري','شرا','شراء','مورد','موردين','بضاعه','توريد'],
+      expense: ['مصروفات','مصروف','مصروفه','مصاريف','صرفت','فاتوره','كهربا','كهرباء','مياه','ايجار','مرتب','مرتبات','رواتب','نت','انترنت','صيانه']
     };
 
     function normalize(text) {
@@ -867,7 +867,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }
 
 
-    var CATEGORY_WORDS = ['مبيعات', 'مشتريات', 'مصروفات', 'مصروف', 'مصاريف'];
+    var CATEGORY_WORDS = ['مبيعات','مبيعت','مبيعه','مشتريات','مشتريت','مشتروت','مصروفات','مصروف','مصروفه','مصاريف'];
     var CURRENCY = ['جنيه', 'جنيهات', 'ج', 'م', 'قرش', 'ريال'];
     var FILLER = ['في', 'يوم', 'بتاريخ', 'على', 'من', 'عن', 'و', 'النهارده', 'امبارح', 'امس', 'بكره', 'غدا', 'اول'];
 
@@ -910,13 +910,18 @@ body.locked > *:not(#authScreen){display:none !important}
       var work = ' ' + s + ' ';
       var removed = [];
 
-      // ---------- التاريخ ----------
+      // ---------- التاريخ: أول حاجة، وبيتشال من الجملة قبل تحليل الأرقام ----------
       var m;
-      m = work.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?:\s*[\/\-]\s*(\d{2,4}))?/);
+      m = work.match(/(\d{1,4})\s*[\/\-]\s*(\d{1,2})(?:\s*[\/\-]\s*(\d{2,4}))?/);
       if (m) {
-        var d1 = +m[1], m1 = +m[2], y1 = m[3] ? +m[3] : today.y;
+        var a1 = +m[1], b1 = +m[2], y1 = m[3] ? +m[3] : today.y;
         if (y1 < 100) y1 += 2000;
-        var v1 = validDate(y1, m1, d1);
+        var dNum, mNum;
+        if (m[3]) { dNum = a1; mNum = b1; }                        // 14/12/2026
+        else if (a1 > 12 && b1 <= 12) { dNum = a1; mNum = b1; }     // 16/12
+        else if (b1 > 12 && a1 <= 12) { dNum = b1; mNum = a1; }     // 12/16 يعني 16 ديسمبر
+        else { dNum = a1; mNum = b1; }                              // 14/12
+        var v1 = validDate(y1, mNum, dNum);
         if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; }
         else { out.issues.push('bad_date'); }
         removed.push(m[0]);
@@ -958,6 +963,8 @@ body.locked > *:not(#authScreen){display:none !important}
         }
       }
       if (!out.date) out.date = iso(today.y, today.m, today.d);
+      // أي حاجة لسه شكلها تاريخ تتشال قبل ما نحسب الأرقام
+      work = work.replace(/\d{1,4}\s*[\/\-]\s*\d{1,2}(?:\s*[\/\-]\s*\d{2,4})?/g, ' ');
 
       // ---------- النوع ----------
       var keys = Object.keys(TYPE_WORDS);
@@ -1000,6 +1007,7 @@ body.locked > *:not(#authScreen){display:none !important}
         chosen = money[0];
       } else if (money.length > 1) {
         out.issues.push('ambiguous_amount');
+        out.amounts = money.map(function (c) { return c.val; });
       }
       if (chosen) {
         out.amount = chosen.val;
@@ -1129,7 +1137,11 @@ body.locked > *:not(#authScreen){display:none !important}
     var r = VoiceParse(text, todayISO());
     vStatus.textContent = '«' + text + '»';
     if(r.issues.indexOf('bad_date') >= 0){ vReset('مش هيتسجل — التاريخ مش صح (زي ٣١/٢)'); return; }
-    if(r.issues.indexOf('ambiguous_amount') >= 0){ vReset('مش هيتسجل — فيه أكتر من رقم. قول المبلغ وبعده كلمة جنيه'); return; }
+    if(r.issues.indexOf('ambiguous_amount') >= 0){
+      var nums = (r.amounts && r.amounts.length) ? (' (' + r.amounts.join(' و ') + ')') : '';
+      vReset('مش هيتسجل — فيه أكتر من رقم' + nums + '. قول المبلغ وبعده كلمة جنيه');
+      return;
+    }
     if(!r.type){ vReset('مش هيتسجل — مفيش نوع واضح'); return; }
     if(!r.amount || r.amount <= 0){ vReset('مش هيتسجل — المبلغ ناقص'); return; }
     var label = TYPE_LABEL[r.type] || r.type;
@@ -2000,7 +2012,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(b) b.disabled = false; }, function(){ if(b) b.disabled = false; });
   }
 
-  var APP_VERSION = '14';
+  var APP_VERSION = '15';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
