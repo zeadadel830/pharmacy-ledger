@@ -162,6 +162,9 @@ body.locked > *:not(#authScreen){display:none !important}
 .sync-data.red{border-color:#fca5a5;background:#fdeaea;color:#b91c1c}
 .sync-data:disabled{opacity:.6}
 
+.dl-btn{width:100%;margin-top:6px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:12px;padding:9px 12px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.dl-btn:active{transform:scale(.99)}
+
 </style>
 </head>
 <body class="locked">
@@ -251,8 +254,9 @@ body.locked > *:not(#authScreen){display:none !important}
 <button type="button" class="wa-share" id="waShareBtn">📤 شارك ملخص الشهر على واتساب</button>
 <button type="button" class="sync-data" id="backupBtn">
   <span class="sd-ico">☁️</span>
-  <span class="sd-txt"><b>مزامنة البيانات</b><small id="backupLast">لسه مفيش مزامنة</small></span>
+  <span class="sd-txt"><b id="backupTitle">مزامنة البيانات</b><small id="backupLast">لسه مفيش مزامنة</small></span>
 </button>
+<button type="button" class="dl-btn" id="downloadBtn">نزّل نسخة على جهازك</button>
 
 <div class="section-title"><span>سجّل حركة</span><span class="hint" id="editHint"></span></div>
 <form id="entryForm" autocomplete="off">
@@ -1538,24 +1542,51 @@ body.locked > *:not(#authScreen){display:none !important}
     var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
   }
-  function runBackup(){
+  function bakBtnState(state, msg){
     var b = document.getElementById('backupBtn');
+    var t = document.getElementById('backupTitle');
+    var l = document.getElementById('backupLast');
+    if(!b) return;
+    b.disabled = (state === 'busy');
+    if(t) t.textContent = state === 'busy' ? 'جاري المزامنة…' : (state === 'fail' ? 'جرّب تاني' : 'مزامنة البيانات');
+    if(msg && l) l.textContent = msg;
+  }
+
+  /* المزامنة = رفع نسخة للسيرفر بس. مفيش تنزيل ولا صفحة بتتفتح. */
+  function runBackup(){
     if(!sess()){ lock(); show('loginForm'); return; }
     if(!USER || !USER.id){ say('استنى التحميل يخلص وجرّب تاني'); return; }
-    if(b) b.disabled = true;
+    bakBtnState('busy', 'بنرفع نسخة من كل الحركات…');
+    var count = 0;
     fetchEntries().then(function(rows){
       var json = bakJSON(rows);
-      var stamp = bakStamp();
-      bakDownload(json, 'نسخة-حسابات-' + stamp.slice(0,10) + '.json');
-      return api('/storage/v1/object/backups/' + encodeURIComponent(USER.id) + '/backup-' + stamp + '.json', {
+      count = json.count;
+      return api('/storage/v1/object/backups/' + encodeURIComponent(USER.id) + '/backup-' + bakStamp() + '.json', {
         method: 'POST', headers: {'x-upsert': 'true'}, body: json
-      }).then(function(){
-        bakSet(Date.now()); bakPaint();
-        say('اتعملت نسخة كاملة (' + json.count + ' حركة) — على السيرفر وعلى جهازك');
       });
+    }).then(function(){
+      var ts = Date.now();
+      bakSet(ts); bakPaint(); bakBtnState('ok');
+      say('تمت المزامنة على حسابك — ' + (USER.email || '') + ' — ' + bakDay(ts) + ' (' + count + ' حركة)');
     }).catch(function(err){
-      say('الملف نزل على جهازك، بس الرفع للسيرفر فشل — جرّب تاني: ' + errText(err));
-    }).then(function(){ if(b) b.disabled = false; }, function(){ if(b) b.disabled = false; });
+      var why = errText(err);
+      bakBtnState('fail', 'فشلت: ' + why);
+      say('المزامنة فشلت — ' + why);
+    });
+  }
+
+  /* تنزيل ملف نسخة على الجهاز — زرار منفصل، مالوش علاقة بالمزامنة */
+  function downloadCopy(){
+    if(!sess()){ lock(); show('loginForm'); return; }
+    var btn = document.getElementById('downloadBtn');
+    if(btn) btn.disabled = true;
+    fetchEntries().then(function(rows){
+      var json = bakJSON(rows);
+      var ok = bakDownload(json, 'نسخة-حسابات-' + bakStamp().slice(0,10) + '.json');
+      say(ok ? ('نزلت نسخة على جهازك (' + json.count + ' حركة)') : 'المتصفح منع التنزيل — جرّب من سفاري');
+    }).catch(function(err){
+      say('مش قادر أجيب الحركات: ' + errText(err));
+    }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
   var APP_VERSION = '14';
@@ -1601,6 +1632,8 @@ body.locked > *:not(#authScreen){display:none !important}
   function wire(){
     var bbtn = document.getElementById('backupBtn');
     if(bbtn) bbtn.addEventListener('click', runBackup);
+    var dbtn = document.getElementById('downloadBtn');
+    if(dbtn) dbtn.addEventListener('click', downloadCopy);
     var rbtn = document.getElementById('verRefresh');
     if(rbtn) rbtn.addEventListener('click', refreshApp);
     var sfRetry = document.getElementById('sfRetry');
