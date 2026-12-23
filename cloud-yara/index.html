@@ -399,8 +399,8 @@ body.settings #mainPage{display:none}
     <li>وبصراحة: اللي بيدير السيرفر (صاحب التطبيق) يقدر تقنيًا يوصل لقاعدة البيانات من لوحة الإدارة، بس مفيش أي واجهة في التطبيق بتعمل كده، ومحدش يقدر يدخل على حسابك.</li>
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
-  <div class="ver-line">الإصدار <b id="verBadge">v25 · 27 تعديل</b></div>
 </div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v26 · 28 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2174,7 +2174,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '25';
+  var APP_VERSION = '26';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
