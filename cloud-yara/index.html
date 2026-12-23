@@ -254,7 +254,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v19 · 21 تعديل</div>
+<div class="ver-badge" id="verBadge">v20 · 22 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -1837,7 +1837,7 @@ body.locked > *:not(#authScreen){display:none !important}
 
   function refresh(){
     var s = sess();
-    if(!s || !s.refresh_token) return Promise.reject(new Error('الجلسة خلصت — ادخل تاني'));
+    if(!s || !s.refresh_token){ var e0 = new Error('الجلسة خلصت — ادخل تاني'); e0.status = 401; return Promise.reject(e0); }
     if(refreshing) return refreshing;
     refreshing = fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST',
@@ -1846,11 +1846,11 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(r){
       return r.text().then(function(t){
         var d = null; try { d = t ? JSON.parse(t) : null; } catch(e){}
-        if(!r.ok || !d || !d.access_token) throw new Error('الجلسة خلصت — ادخل تاني');
+        if(!r.ok || !d || !d.access_token){ var e1 = new Error('الجلسة خلصت — ادخل تاني'); e1.status = 401; throw e1; }
         setSess(d); return d;
       });
     });
-    refreshing = refreshing.then(function(d){ refreshing = null; return d; }, function(e){ refreshing = null; throw e; });
+    refreshing = refreshing.then(function(d){ refreshing = null; return d; }, function(e){ refreshing = null; if(e && !e.status) e.status = 401; throw e; });
     return refreshing;
   }
 
@@ -2129,7 +2129,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '19';
+  var APP_VERSION = '20';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2193,6 +2193,7 @@ body.locked > *:not(#authScreen){display:none !important}
       if(err && err.status === 401){
         logout(); lock();
         note('الجلسة خلصت — ادخل تاني بإيميلك وباسوردك.');
+        if(window.DIAG) DIAG.log('جلسة', 'انتهت الجلسة — محتاج دخول جديد');
         if(window.APP) window.APP.setEntries([]);
         return;
       }
