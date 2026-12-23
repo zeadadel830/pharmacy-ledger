@@ -197,6 +197,19 @@ body.locked > *:not(#authScreen){display:none !important}
 .diag-copy{background:var(--brand);color:#fff;border:0}
 .diag-clear{background:#fff;color:#b91c1c;border:1.5px solid #fca5a5}
 
+.gear{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:12px;padding:6px 9px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;flex:0 0 auto}
+.gear:active{transform:scale(.97)}
+body.settings #mainPage{display:none}
+#settingsPage[hidden]{display:none}
+.settings-head{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+.settings-head b{font-size:18px}
+.settings-head button{font-family:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer}
+.ver-line{margin-top:10px;text-align:center;font-size:12px;color:var(--muted)}
+.ver-line b{color:var(--ink);font-variant-numeric:tabular-nums}
+#verRefresh.green{border-color:#86efac;background:#e8f6ed;color:#15803d}
+#verRefresh.red{border-color:#fca5a5;background:#fdeaea;color:#b91c1c}
+#verRefresh.busy{opacity:.7}
+
 </style>
 </head>
 <body class="locked">
@@ -247,6 +260,7 @@ body.locked > *:not(#authScreen){display:none !important}
       <div class="lastsync" id="lastSync"></div>
     </div>
   </div>
+  <button type="button" id="settingsBtn" class="gear" aria-label="الإعدادات">⚙️<span>الإعدادات</span></button>
 </header>
 
 <div class="syncfail" id="syncFail" hidden>
@@ -254,8 +268,8 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v22 · 24 تعديل</div>
-<button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
+
+<main id="mainPage">
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
   <div class="rep-head">عندك <b id="migrateCount">0</b> حركة محفوظة على الجهاز ده</div>
@@ -356,6 +370,10 @@ body.locked > *:not(#authScreen){display:none !important}
   </div>
 </div>
 
+</main>
+
+<div id="settingsPage" hidden>
+  <div class="settings-head"><b>الإعدادات</b><button type="button" id="settingsBack">رجوع</button></div>
 <div class="tools">
   <button class="tool-btn" id="exportBtn">تصدير نسخة احتياطية<span>ملف على الجهاز</span></button>
   <button class="tool-btn" id="importBtn">استيراد نسخة<span>استرجاع من ملف</span></button>
@@ -364,9 +382,9 @@ body.locked > *:not(#authScreen){display:none !important}
   <button class="tool-btn" id="securityBtn">الأمان<span>مين يقدر يشوف بياناتك</span></button>
   <button class="tool-btn" id="diagBtn">تشخيص<span>آخر الأخطاء اللي حصلت</span></button>
   <button class="tool-btn" id="logoutBtn">خروج من الحساب<span>تقفل الجلسة على الجهاز</span></button>
+  <button class="tool-btn" id="verRefresh" type="button">تحديث التطبيق<span id="verState">آخر نسخة</span></button>
 </div>
-
-<div class="rep-block" id="securityPanel" hidden style="margin-top:12px">
+  <div class="rep-block" id="securityPanel" hidden style="margin-top:12px">
   <div class="rep-head">الأمان</div>
   <ul class="sec-list">
     <li>كل صيدلية معزولة لوحدها على السيرفر — بياناتك عمرها ما تختلط ببيانات صيدلية تانية.</li>
@@ -377,6 +395,8 @@ body.locked > *:not(#authScreen){display:none !important}
     <li>وبصراحة: اللي بيدير السيرفر (صاحب التطبيق) يقدر تقنيًا يوصل لقاعدة البيانات من لوحة الإدارة، بس مفيش أي واجهة في التطبيق بتعمل كده، ومحدش يقدر يدخل على حسابك.</li>
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
+  <div class="ver-line">الإصدار <b id="verBadge">v23 · 25 تعديل</b></div>
+</div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2129,7 +2149,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '22';
+  var APP_VERSION = '23';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2145,7 +2165,10 @@ body.locked > *:not(#authScreen){display:none !important}
       if(!v || !v.version) return;
       var newer = String(v.version) !== APP_VERSION;
       b.classList.toggle('red', newer);
+      b.classList.toggle('green', !newer);
       b.title = newer ? ('فيه نسخة أحدث (' + v.version + ') — دوس للتحديث') : ('انت على آخر نسخة (' + APP_VERSION + ')');
+      var st = document.getElementById('verState');
+      if(st) st.textContent = newer ? 'فيه نسخة أحدث — دوس' : 'آخر نسخة';
       b.setAttribute('aria-label', b.title);
     }).catch(function(){});
   }
@@ -2212,6 +2235,18 @@ body.locked > *:not(#authScreen){display:none !important}
     if(bbtn) bbtn.addEventListener('click', runBackup);
     var dbtn = document.getElementById('downloadBtn');
     if(dbtn) dbtn.addEventListener('click', downloadCopy);
+    var gear = document.getElementById('settingsBtn');
+    if(gear) gear.addEventListener('click', function(){
+      document.body.classList.add('settings');
+      var sp = document.getElementById('settingsPage'); if(sp) sp.hidden = false;
+      window.scrollTo(0, 0);
+    });
+    var back = document.getElementById('settingsBack');
+    if(back) back.addEventListener('click', function(){
+      document.body.classList.remove('settings');
+      var sp = document.getElementById('settingsPage'); if(sp) sp.hidden = true;
+      window.scrollTo(0, 0);
+    });
     var rbtn = document.getElementById('verRefresh');
     if(rbtn) rbtn.addEventListener('click', refreshApp);
     var sfRetry = document.getElementById('sfRetry');
