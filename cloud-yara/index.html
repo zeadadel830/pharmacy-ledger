@@ -254,7 +254,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v20 · 22 تعديل</div>
+<div class="ver-badge" id="verBadge">v21 · 23 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -2129,7 +2129,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '20';
+  var APP_VERSION = '21';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2190,7 +2190,9 @@ body.locked > *:not(#authScreen){display:none !important}
       setLastSync(Date.now());
       showMigrate();
     }).catch(function(err){
-      if(err && err.status === 401){
+      var msg = String((err && err.message) || '');
+      var expired = (err && err.status === 401) || /جلسة|JWT|jwt|token|refresh_token|invalid_grant|invalid claim/i.test(msg);
+      if(expired){
         logout(); lock();
         note('الجلسة خلصت — ادخل تاني بإيميلك وباسوردك.');
         if(window.DIAG) DIAG.log('جلسة', 'انتهت الجلسة — محتاج دخول جديد');
