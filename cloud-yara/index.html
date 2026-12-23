@@ -254,7 +254,7 @@ body.locked > *:not(#authScreen){display:none !important}
   <button type="button" id="sfRetry">حدّث</button>
   <button type="button" id="sfLogin">دخول تاني</button>
 </div>
-<div class="ver-badge" id="verBadge">v21 · 23 تعديل</div>
+<div class="ver-badge" id="verBadge">v22 · 24 تعديل</div>
 <button type="button" class="vrefresh" id="verRefresh" aria-label="تحديث التطبيق" title="آخر نسخة">⟳</button>
 
 <div class="rep-block" id="migrateCard" hidden style="margin:6px 0 12px">
@@ -2129,7 +2129,7 @@ body.locked > *:not(#authScreen){display:none !important}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '21';
+  var APP_VERSION = '22';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2288,6 +2288,33 @@ body.locked > *:not(#authScreen){display:none !important}
 
   function checkRecovery(){
     var h = location.hash || '';
+    var qs = location.search || '';
+    // لينك من نوع ?token_hash=...&type=recovery (شكل سوبابيز الجديد)
+    var th = qs.match(/[?&]token_hash=([^&]+)/);
+    var ty = (qs.match(/[?&]type=([^&]+)/) || [])[1];
+    if(th && th[1]){
+      var kind = ty ? decodeURIComponent(ty) : 'recovery';
+      api('/auth/v1/verify', {method: 'POST', body: {type: kind, token_hash: decodeURIComponent(th[1])}})
+        .then(function(d){
+          if(!d || !d.access_token) throw new Error('bad link');
+          setSess({access_token: d.access_token, refresh_token: d.refresh_token || '', token_type: d.token_type || 'bearer'});
+          try { history.replaceState(null, '', location.pathname); } catch(e){}
+          unlock(); show('newpassForm');
+          note('اكتب الباسورد الجديد بتاعك');
+        })
+        .catch(function(){
+          try { history.replaceState(null, '', location.pathname); } catch(e){}
+          lock(); show('loginForm');
+          note('اللينك ده انتهت صلاحيته أو اتفتح قبل كده. اطلب لينك جديد من «نسيت الباسورد».');
+        });
+      return true;
+    }
+    if(qs.indexOf('error=') >= 0){
+      try { history.replaceState(null, '', location.pathname); } catch(e){}
+      lock(); show('loginForm');
+      note('اللينك ده انتهت صلاحيته أو اتفتح قبل كده. اطلب لينك جديد من «نسيت الباسورد».');
+      return true;
+    }
     if(h.indexOf('error=') >= 0){
       try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
       lock(); show('loginForm');
