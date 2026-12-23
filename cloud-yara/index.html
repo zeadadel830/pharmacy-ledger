@@ -395,7 +395,7 @@ body.settings #mainPage{display:none}
     <li>وبصراحة: اللي بيدير السيرفر (صاحب التطبيق) يقدر تقنيًا يوصل لقاعدة البيانات من لوحة الإدارة، بس مفيش أي واجهة في التطبيق بتعمل كده، ومحدش يقدر يدخل على حسابك.</li>
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
-  <div class="ver-line">الإصدار <b id="verBadge">v23 · 25 تعديل</b></div>
+  <div class="ver-line">الإصدار <b id="verBadge">v24 · 26 تعديل</b></div>
 </div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
@@ -595,13 +595,18 @@ body.settings #mainPage{display:none}
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 6000);
     }
-    function share(blob, name){
+    function share(blob, name, shareAs){
+      var sh = shareAs || name;
       var file = null;
-      try { file = new File([blob], name, {type: blob.type}); } catch(e){ file = null; }
+      try { file = new File([blob], sh, {type: blob.type || 'application/octet-stream'}); } catch(e){ file = null; }
       if(file && navigator.share && navigator.canShare && navigator.canShare({files: [file]})){
-        navigator.share({files: [file], title: name}).catch(function(err){
+        navigator.share({files: [file], title: 'pharmacy-report'}).catch(function(err){
           if(err && err.name === 'AbortError') return;
-          download(blob, name); cfg.toast('المشاركة مش متاحة — الملف اتحمّل');
+          try {
+            var u = URL.createObjectURL(blob);
+            if(window.open(u, '_blank')) { cfg.toast('الملف اتفتح — شاركه من زرار المشاركة'); return; }
+          } catch(e){}
+          download(blob, name); cfg.toast('المشاركة مش متاحة — الملف اتحمّل، ابعته من تطبيق الملفات');
         });
       } else {
         download(blob, name);
@@ -634,7 +639,8 @@ body.settings #mainPage{display:none}
     if(xs) xs.addEventListener('click', function(){
       var f = makeXlsx();
       if(!f){ cfg.toast('اختار الفترة الأول'); return; }
-      share(f.blob, f.name);
+      var r = cfg.getRange() || {};
+      share(f.blob, f.name, 'pharmacy-' + (r.from || '') + '_' + (r.to || '') + '.xlsx');
     });
     var pb = document.getElementById('pdfBtn');
     if(pb) pb.addEventListener('click', function(){ window.__pdfTitle = cfg.pharmacyName(); });
@@ -1738,6 +1744,11 @@ body.settings #mainPage{display:none}
   function pdfName(){
     return 'حسابات-الصيدلية-' + lastRange.from + '-' + lastRange.to + '.pdf';
   }
+  /* اسم إنجليزي بسيط للمشاركة — واتساب على iOS بيرفض الملفات بأسماء عربية */
+  function shareName(kind){
+    var r = lastRange || {};
+    return 'pharmacy-' + (r.from || todayISO()) + '_' + (r.to || todayISO()) + '.' + kind;
+  }
   function currentPdf(){
     if(!lastRange) updateReports();
     var meta = {title: 'من ' + longDate(lastRange.from) + ' لـ ' + longDate(lastRange.to)};
@@ -1785,18 +1796,26 @@ body.settings #mainPage{display:none}
 
   document.getElementById('shareBtn').addEventListener('click', function(){
     var blob = currentPdf();
-    var name = pdfName();
+    var dl = pdfName();
+    var sh = shareName('pdf');
     var file = null;
-    try { file = new File([blob], name, {type: 'application/pdf'}); } catch(e){ file = null; }
+    try { file = new File([blob], sh, {type: 'application/pdf'}); } catch(e){ file = null; }
     if(file && navigator.share && navigator.canShare && navigator.canShare({files: [file]})){
-      navigator.share({files: [file], title: 'صيدلية دكتورة يارا خلف'}).catch(function(err){
+      navigator.share({files: [file], title: 'pharmacy-report'}).catch(function(err){
         if(err && err.name === 'AbortError') return;
-        downloadBlob(blob, name);
-        toast('المشاركة مش متاحة — الملف اتحمّل');
+        // خطة بديلة: نفتح الملف في تاب عشان يتشارك من عارض سفاري نفسه
+        try {
+          var u = URL.createObjectURL(blob);
+          var w = window.open(u, '_blank');
+          if(!w){ downloadBlob(blob, dl); toast('المشاركة مش متاحة — الملف اتحمّل، ابعته من تطبيق الملفات'); }
+          else toast('الملف اتفتح — دوس زرار المشاركة في سفاري وابعته على واتساب');
+        } catch(e){ downloadBlob(blob, dl); toast('المشاركة مش متاحة — الملف اتحمّل'); }
       });
     } else {
-      downloadBlob(blob, name);
-      toast('المشاركة مش مدعومة هنا — الملف اتحمّل');
+      var u2 = null;
+      try { u2 = URL.createObjectURL(blob); } catch(e){}
+      if(u2 && window.open(u2, '_blank')){ toast('الملف اتفتح — شاركه من زرار المشاركة في سفاري'); }
+      else { downloadBlob(blob, dl); toast('المشاركة مش مدعومة هنا — الملف اتحمّل، ابعته من تطبيق الملفات'); }
     }
   });
 
@@ -2149,7 +2168,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '23';
+  var APP_VERSION = '24';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
