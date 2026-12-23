@@ -405,7 +405,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v27 · 29 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v28 · 30 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -893,7 +893,7 @@ body.settings #mainPage{display:none}
       'عشرين':20,'تلاتين':30,'تلتين':30,'اربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'تمانين':80,'تسعين':90,
       'ميه':100,'مية':100,'مايه':100,'مئه':100,'مائة':100,'مئتين':200,'ميتين':200,'تلتميه':300,'تلتمية':300,
       'ربعميه':400,'ربعمية':400,'خمسميه':500,'خمسمية':500,'ستميه':600,'ستميه':600,'سبعميه':700,'سبعمية':700,
-      'تمنميه':800,'تمنمية':800,'تسعميه':900,'تسعمية':900
+      'تمنميه':800,'تمنمية':800,'تسعميه':900,'تسعمية':900,'ربعمائة':400,'ربعمائه':400,'خمسمائة':500,'ستمائة':600,'سبعمائة':700,'تمنمائة':800,'تسعمائة':900
     };
     var SCALES = {'الف':1000,'آلاف':1000,'الاف':1000,'الفين':2000,'مليون':1000000,'مليونين':2000000};
 
@@ -910,7 +910,7 @@ body.settings #mainPage{display:none}
       s = s.replace(/[٠-٩۰-۹]/g, function (c) { return AR_DIGITS[c] || c; });
       s = s.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
       s = s.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
-      s = s.replace(/[،٫]/g, ',').replace(/[.]/g, function (m, i, str) {
+      s = s.replace(/٬/g, '').replace(/[،٫]/g, ',').replace(/[.]/g, function (m, i, str) {
         var prev = str[i-1], next = str[i+1];
         return (/\d/.test(prev) && /\d/.test(next)) ? '.' : ' ';
       });
@@ -945,10 +945,25 @@ body.settings #mainPage{display:none}
 
     /* 1,600 = ألف وستمائة، و1.600 = 1.6 (النقطة عشرية عندنا) */
     function parseNumber(raw) {
-      var t = String(raw || '');
-      if (/^\d{1,3}(,\d{3})+$/.test(t)) return parseFloat(t.replace(/,/g, ''));
-      if (/,/.test(t)) return parseFloat(t.replace(/,/g, '.'));
-      return parseFloat(t);
+      var t = String(raw || '').replace(/[٬\s]/g, '').replace(/٫/g, '.');
+      if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return parseFloat(t.replace(/,/g, ''));
+      if (/,/.test(t) && !/\./.test(t)) return parseFloat(t.replace(/,/g, '.'));
+      return parseFloat(t.replace(/,/g, ''));
+    }
+
+    /* بيدوّر على الكلمة الرقمية بكل صيغها: «أربعمية» / «اربعمية» / «ربعمية» / «الـ...» */
+    function numWord(tok, table) {
+      if (!tok) return undefined;
+      var bare = String(tok).replace(/^و/, '');
+      var tries = [bare];
+      if (bare.indexOf('ال') === 0) tries.push(bare.slice(2));
+      if (bare.charAt(0) === 'ا') { tries.push(bare.slice(1)); tries.push(bare.slice(2)); }
+      for (var i = 0; i < tries.length; i++) {
+        if (table[tries[i]] != null) return table[tries[i]];
+        var h = tries[i].replace(/ة$/, 'ه');
+        if (table[h] != null) return table[h];
+      }
+      return undefined;
     }
 
     function wordKey(w) {
@@ -960,14 +975,20 @@ body.settings #mainPage{display:none}
       var t = ' ' + display + ' ';
       (removed || []).forEach(function (p) { if (p) t = t.replace(p, ' '); });
       var numberWords = Object.keys(UNITS).concat(Object.keys(SCALES)).map(wordKey);
+      function isNumWord(bare){
+        if (numberWords.indexOf(bare) !== -1) return true;
+        if (bare.indexOf('ال') === 0 && numberWords.indexOf(bare.slice(2)) !== -1) return true;
+        if (bare.charAt(0) === 'ا' && numberWords.indexOf(bare.slice(1)) !== -1) return true;
+        return false;
+      }
       var words = t.split(/\s+/).filter(function (w) {
         if (!w) return false;
         var bare = wordKey(w).replace(/^و/, '');
         if (CATEGORY_WORDS.indexOf(bare) !== -1) return false;
-        if (numberWords.indexOf(bare) !== -1) return false;
+        if (isNumWord(bare)) return false;
         if (CURRENCY.indexOf(bare) !== -1) return false;
         if (FILLER.indexOf(bare) !== -1) return false;
-        if (/^[\d.,\/\-]+$/.test(bare) && (keepNums || []).indexOf(bare) === -1) return false;
+        if (/^[\d.,\/\-٬٫]+$/.test(bare) && (keepNums || []).indexOf(bare) === -1) return false;
         return true;
       });
       return words.join(' ').slice(0, 60).trim();
@@ -1059,6 +1080,7 @@ body.settings #mainPage{display:none}
         var after = amountWork.slice(en, en + 10);
         var sc = after.match(/^\s*(الف|آلاف|الاف|مليون)/);
         cands.push({
+          at: st,
           raw: mm2[0],
           val: parseNumber(mm2[0]) * (sc ? SCALES[sc[1]] : 1),
           invoice: /فاتوره|فاتورة|رقم|كود|باركود|اوردر|أوردر/.test(before),
@@ -1075,6 +1097,20 @@ body.settings #mainPage{display:none}
         else sp = validDate(today.y, x2, x1);
         if (sp) { out.date = iso(sp.y, sp.m, sp.d); out.dateSpoken = true; money = money.slice(0, -2); }
       }
+      // رقم اتقري متقطّع: «٢٤ ٨٠ جنيه» = ٢٤٨٠ (نفس الرقم اللي جنبه «جنيه»)
+      var mergedSplit = false;
+      for (var ci = 0; ci + 1 < money.length; ci++) {
+        var g1 = money[ci], g2 = money[ci + 1];
+        var between = amountWork.slice(g1.at + g1.raw.length, g2.at);
+        if (/^\s+$/.test(between) && g1.raw.length <= 2 && g2.raw.length >= 2 && g2.currency && !g1.currency) {
+          money[ci + 1] = { at: g1.at, raw: g1.raw + ' ' + g2.raw, val: parseNumber(g1.raw + g2.raw), invoice: false, currency: true, merged: true };
+          money.splice(ci, 1);
+          mergedSplit = true;
+          ci--;
+        }
+      }
+      if (mergedSplit) out.issues.push('merged_amount');
+
       var withCur = money.filter(function (c) { return c.currency; });
       var chosen = null;
       if (withCur.length === 1) {
@@ -1099,14 +1135,17 @@ body.settings #mainPage{display:none}
         var total = 0, pending = 0, seen = false;
         for (var t = 0; t < tokens.length; t++) {
           var tok = tokens[t].replace(/^و/, '');
-          if (SCALES[tok]) {
+          var scv = numWord(tok, SCALES), unv = numWord(tok, UNITS);
+          if (scv) {
             seen = true;
-            if (pending > 0) { total += pending * SCALES[tok]; pending = 0; }
-            else total += SCALES[tok];
-          } else if (UNITS[tok]) {
+            if (pending > 0) { total += pending * scv; pending = 0; }
+            else total += scv;
+          } else if (unv) {
             seen = true;
-            if (pending > 0 && UNITS[tok] < 100) pending += UNITS[tok];
-            else pending = UNITS[tok];
+            if (pending > 0 && unv < 100) pending += unv;
+            else if (pending > 0 && pending < 1000 && unv >= 100) pending += unv;
+            else if (pending >= 1000) { total += pending; pending = unv; }
+            else pending = unv;
           }
         }
         if (seen) out.amount = total + pending;
@@ -1246,6 +1285,7 @@ body.settings #mainPage{display:none}
     var warn = '';
     if(r.issues.indexOf('bad_date') >= 0) warn = 'التاريخ مش مفهوم — هيتسجل بتاريخ النهاردة';
     else if(r.issues.indexOf('ambiguous_amount') >= 0) warn = 'فيه أكتر من رقم' + ((r.amounts && r.amounts.length) ? (' (' + r.amounts.join(' و ') + ')') : '') + ' — أنهي واحد المبلغ؟ عدّل لو مش صح';
+    else if(r.issues.indexOf('merged_amount') >= 0) warn = 'الرقم كان متقطّع في الكلام — فهمته ' + money(r.amount) + '، عدّل لو مش صح';
     else if(!r.type) warn = 'النوع مش واضح — اختار النوع من تحت';
     else if(!r.amount || r.amount <= 0) warn = 'المبلغ ناقص';
     if(r.issues && r.issues.length && window.DIAG) DIAG.log('تحليل صوت', r.issues.join(', '));
@@ -2179,7 +2219,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '27';
+  var APP_VERSION = '28';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
