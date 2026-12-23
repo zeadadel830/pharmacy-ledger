@@ -361,12 +361,6 @@ body.settings #mainPage{display:none}
     <div class="rep-sub">لـ</div>
     <div class="daterow" id="rpTo"></div>
     <div class="stats" id="rangeStats"></div>
-    <div class="rep-actions">
-      <button type="button" class="tool-btn" id="pdfBtn">تصدير PDF<span>ملف على الجهاز</span></button>
-      <button type="button" class="tool-btn" id="shareBtn">مشاركة PDF<span>واتساب / درايف / فيسبوك</span></button>
-      <button type="button" class="tool-btn" id="xlsxBtn">تصدير Excel<span>يفتح على الآيفون والإكسل</span></button>
-      <button type="button" class="tool-btn" id="xlsxShareBtn">مشاركة Excel<span>واتساب / إيميل / درايف</span></button>
-    </div>
   </div>
 </div>
 
@@ -384,6 +378,16 @@ body.settings #mainPage{display:none}
   <button class="tool-btn" id="logoutBtn">خروج من الحساب<span>تقفل الجلسة على الجهاز</span></button>
   <button class="tool-btn" id="verRefresh" type="button">تحديث التطبيق<span id="verState">آخر نسخة</span></button>
 </div>
+<div class="rep-block" style="margin-top:12px">
+  <div class="rep-head">التقارير والملفات</div>
+  <div class="rep-sub" id="shareRangeNote">الفترة بتتحدد من الشاشة الرئيسية</div>
+  <div class="rep-actions">
+    <button type="button" class="tool-btn" id="pdfBtn">تصدير PDF<span>ملف على الجهاز</span></button>
+    <button type="button" class="tool-btn" id="shareBtn">مشاركة PDF<span>واتساب / درايف / فيسبوك</span></button>
+    <button type="button" class="tool-btn" id="xlsxBtn">تصدير Excel<span>يفتح على الآيفون والإكسل</span></button>
+    <button type="button" class="tool-btn" id="xlsxShareBtn">مشاركة Excel<span>واتساب / إيميل / درايف</span></button>
+  </div>
+</div>
   <div class="rep-block" id="securityPanel" hidden style="margin-top:12px">
   <div class="rep-head">الأمان</div>
   <ul class="sec-list">
@@ -395,7 +399,7 @@ body.settings #mainPage{display:none}
     <li>وبصراحة: اللي بيدير السيرفر (صاحب التطبيق) يقدر تقنيًا يوصل لقاعدة البيانات من لوحة الإدارة، بس مفيش أي واجهة في التطبيق بتعمل كده، ومحدش يقدر يدخل على حسابك.</li>
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
-  <div class="ver-line">الإصدار <b id="verBadge">v24 · 26 تعديل</b></div>
+  <div class="ver-line">الإصدار <b id="verBadge">v25 · 27 تعديل</b></div>
 </div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
@@ -1560,6 +1564,8 @@ body.settings #mainPage{display:none}
       {label: 'عدد الحركات', value: String(list.length), cls: ''}
     ]);
     lastRange = {from: a, to: b, rows: list, totals: rt};
+    var note = document.getElementById('shareRangeNote');
+    if(note) note.textContent = 'الفترة المختارة: من ' + longDate(a) + ' لـ ' + longDate(b) + ' (' + list.length + ' حركة)';
   }
 
   /* ---------------- PDF ---------------- */
@@ -2168,7 +2174,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '24';
+  var APP_VERSION = '25';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
