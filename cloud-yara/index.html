@@ -298,12 +298,6 @@ body.settings #mainPage{display:none}
   <div class="mrow"><span>مشتريات ومصروفات</span><b id="monthOut">0</b><span class="delta" id="deltaOut"></span></div>
 </div>
 <div class="deltanote" id="deltaNote" hidden>المقارنة مع الشهر اللي فات هتظهر أول ما يكون عندك حركات مسجّلة فيه</div>
-<button type="button" class="wa-share" id="waShareBtn">📤 شارك ملخص الشهر على واتساب</button>
-<button type="button" class="sync-data" id="backupBtn">
-  <span class="sd-ico">☁️</span>
-  <span class="sd-txt"><b id="backupTitle">مزامنة البيانات</b><small id="backupLast">لسه مفيش مزامنة</small></span>
-</button>
-<button type="button" class="dl-btn" id="downloadBtn">نزّل نسخة على جهازك</button>
 
 <div class="section-title"><span>سجّل حركة</span><button type="button" id="voiceBtn" class="mic-btn" hidden>🎤 سجّل بالصوت</button><span class="hint" id="editHint"></span></div>
 <div class="vstatus" id="voiceStatus"></div>
@@ -379,6 +373,17 @@ body.settings #mainPage{display:none}
   <button class="tool-btn" id="verRefresh" type="button">تحديث التطبيق<span id="verState">آخر نسخة</span></button>
 </div>
 <div class="rep-block" style="margin-top:12px">
+  <div class="rep-head">مشاركة ونسخ احتياطية</div>
+  <div class="rep-actions" style="display:block">
+<button type="button" class="wa-share" style="margin-bottom:10px" id="waShareBtn">📤 شارك ملخص الشهر على واتساب</button>
+<button type="button" class="sync-data" style="margin-bottom:10px" id="backupBtn">
+  <span class="sd-ico">☁️</span>
+  <span class="sd-txt"><b id="backupTitle">مزامنة البيانات</b><small id="backupLast">لسه مفيش مزامنة</small></span>
+</button>
+<button type="button" class="dl-btn" id="downloadBtn">نزّل نسخة على جهازك</button>
+  </div>
+</div>
+<div class="rep-block" style="margin-top:12px">
   <div class="rep-head">التقارير والملفات</div>
   <div class="rep-sub" id="shareRangeNote">الفترة بتتحدد من الشاشة الرئيسية</div>
   <div class="rep-actions">
@@ -400,7 +405,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v26 · 28 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v27 · 29 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2174,7 +2179,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '26';
+  var APP_VERSION = '27';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
