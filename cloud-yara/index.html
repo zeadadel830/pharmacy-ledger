@@ -405,7 +405,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v28 · 30 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v29 · 31 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1196,9 +1196,9 @@ body.settings #mainPage{display:none}
   var frame = null, session = null;
 
   var START_DEADLINE = 8000;
-  var RESULT_DEADLINE = 4200;
+  var RESULT_DEADLINE = 8000;
   var QUIET_MS = 3000;
-  var NO_PROGRESS_MS = 8000;
+  var NO_PROGRESS_MS = 10000;
   var UTTERANCE_MAX_MS = 30000;
 
   var SR_DOC = '<!doctype html><meta charset="utf-8"><title>sr</title><script>' +
@@ -1207,12 +1207,12 @@ body.settings #mainPage{display:none}
     'function post(m){try{parent.postMessage(Object.assign({__sr:1},m),"*")}catch(e){}}' +
     'function armQuiet(ms){try{clearTimeout(quiet)}catch(e){}quiet=setTimeout(function(){done()},ms||1200)}' +
     'function done(){post({t:"done",text:(allText||"").trim()})}' +
-    'window.__start=function(lang){' +
+    'window.__start=function(lang,cont){' +
     'try{' +
     'var SR=window.SpeechRecognition||window.webkitSpeechRecognition;' +
     'if(!SR){post({t:"error",error:"unsupported"});return}' +
     'rec=new SR();' +
-    'rec.lang=lang||"ar-EG";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;' +
+    'rec.lang=lang||"ar-EG";rec.interimResults=true;rec.continuous=(cont!==false);rec.maxAlternatives=1;' +
     'rec.onstart=function(){post({t:"start"})};' +
     'rec.onresult=function(ev){' +
     'var fin="",int="";' +
@@ -1326,12 +1326,37 @@ body.settings #mainPage{display:none}
     dropFrame();
     text = (text || s.final || s.interim || s.live || '').trim();
     vSetBtn('idle', '🎤 سجّل بالصوت');
-    if(!text){ toast('مسمعتش حاجة — جرّب تاني'); return; }
+    if(!text){
+      if(vTryIdx < V_TRIES.length - 1){
+        vTryIdx++;
+        var nxt = V_TRIES[vTryIdx];
+        toast('محرك الكلام مردّش بكلام — بجرّب إعداد تاني (' + nxt.lang + ')');
+        setTimeout(function(){ try { vStart(); } catch(e){} }, 400);
+        return;
+      }
+      vManual('محرك الكلام مش راضي يرد — اكتب الحركة يدوي (المبلغ والنوع)');
+      return;
+    }
+    vTryIdx = 0;
     vSave(text);
   }
 
+  /* كل محاولة بإعداد مختلف: ar-EG مستمر → ar-EG دفعة واحدة → ar-SA، وبعدها رسالة واضحة */
+  var V_TRIES = [{lang:'ar-EG', cont:true}, {lang:'ar-EG', cont:false}, {lang:'ar-SA', cont:true}];
+  var vTryIdx = 0;
+
+  function vManual(msg){
+    toast(msg || 'الصوت مش راضي يشتغل — اكتب الحركة يدوي');
+    try {
+      var a = document.getElementById('amount');
+      var f = document.getElementById('entryForm');
+      if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
+      if(a) setTimeout(function(){ try { a.focus(); } catch(e){} }, 350);
+    } catch(e){}
+  }
+
   function vStart(){
-    if(!SR){ toast('المتصفح ده مش بيدعم التسجيل — اكتب الحركة يدوي'); return; }
+    if(!SR){ vManual('المتصفح ده مش بيدعم التسجيل — اكتب الحركة يدوي'); return; }
     if(navigator.onLine === false){ toast('الصوت محتاج نت — اكتب الحركة يدوي'); return; }
     dropFrame();
     session = null;
@@ -1343,8 +1368,10 @@ body.settings #mainPage{display:none}
     var f;
     try { f = newFrame(); } catch(e){ vReset('مش قادر أفتح المايك'); return; }
     try {
-      if(typeof f.contentWindow.__start === 'function') f.contentWindow.__start('ar-EG');
-      else f.addEventListener('load', function(){ try { f.contentWindow.__start('ar-EG'); } catch(e){} });
+      var cfg = V_TRIES[Math.min(vTryIdx, V_TRIES.length - 1)];
+      s.cfg = cfg;
+      if(typeof f.contentWindow.__start === 'function') f.contentWindow.__start(cfg.lang, cfg.cont);
+      else f.addEventListener('load', function(){ try { f.contentWindow.__start(cfg.lang, cfg.cont); } catch(e){} });
     } catch(e){}
 
     s.tStart = setTimeout(function(){
@@ -1400,12 +1427,15 @@ body.settings #mainPage{display:none}
       session = null;
       dropFrame();
       vSetBtn('idle', '🎤 سجّل بالصوت');
-      if(code === 'no-speech'){ toast('مسمعتش حاجة — جرّب تاني'); return; }
+      if(code === 'no-speech'){
+        if(vTryIdx < V_TRIES.length - 1){ vTryIdx++; setTimeout(function(){ try { vStart(); } catch(e){} }, 400); return; }
+        vManual('محرك الكلام مسمعش حاجة — اكتب الحركة يدوي'); return;
+      }
       if(code === 'not-allowed' || code === 'service-not-allowed'){
         toast('محتاج تسمح للميكروفون: سفاري → أ أ → إعدادات الموقع → الميكروفون');
         return;
       }
-      toast('الصوت مش راضي يشتغل — اكتب الحركة يدوي');
+      vManual('الصوت مش راضي يشتغل — اكتب الحركة يدوي');
     }
   });
 
@@ -1414,6 +1444,11 @@ body.settings #mainPage{display:none}
     if(session){ vFinish(session, session.live || session.final || session.interim); return; }
     vStart();
   });
+  /* «جرّب تاني» بعد فشل: إعداد مختلف في كل مرة */
+  window.VOICE_RETRY = function(){
+    vTryIdx = Math.min(vTryIdx + 1, V_TRIES.length - 1);
+    try { vStart(); } catch(e){}
+  };
 
   document.getElementById('list').addEventListener('click', function(ev){
     var btn = ev.target.closest('[data-act]');
@@ -2219,7 +2254,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '28';
+  var APP_VERSION = '29';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
