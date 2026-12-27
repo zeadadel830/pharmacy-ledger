@@ -409,7 +409,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v32 · 34 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v33 · 35 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -421,6 +421,7 @@ body.settings #mainPage{display:none}
 
 <div class="toast" id="toast"></div>
 
+<script>var GOOGLE_ON = true;</script>
 <script>
 /* ---------------- readable exports: Excel (.xlsx) + print-ready PDF header ---------------- */
 (function(){
@@ -1959,7 +1960,7 @@ body.settings #mainPage{display:none}
   var SES = 'cloud-session-v1';
   var PHARM = null, USER = null, pendingName = '', refreshing = null;
   /* الدخول بجوجل — بيتفعّل بعد ما يتحط Client ID/Secret في سوبابيز */
-  var GOOGLE_ON = true;
+  /* GOOGLE_ON comes from the global flag at the top of the file */
   var OAUTH_LOGIN = false;
   function googleLogin(){
     var back = location.origin + location.pathname;
