@@ -210,6 +210,8 @@ body.settings #mainPage{display:none}
 #verRefresh.red{border-color:#fca5a5;background:#fdeaea;color:#b91c1c}
 #verRefresh.busy{opacity:.7}
 
+  .gbtn{display:block;width:100%;margin-top:10px;padding:13px 14px;border-radius:12px;border:1px solid #d7dde3;background:#fff;color:#1b2a33;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .gbtn span{display:block;font-weight:400;font-size:12px;color:#6b7a86;margin-top:3px}
 </style>
 </head>
 <body class="locked">
@@ -225,6 +227,7 @@ body.settings #mainPage{display:none}
       <button class="save" type="submit" id="loginBtn">دخول</button>
       <button class="cancel" type="button" id="toSignup">معنديش حساب — أعمل حساب جديد</button>
       <button class="cancel" type="button" id="toForgot">نسيت الباسورد</button>
+      <button class="gbtn" type="button" id="googleBtn" hidden>الدخول بحساب جوجل<span>تختار zeadadel830@gmail.com وتدخل على طول</span></button>
       <div class="auth-hint">أول مرة تدخل؟ اضغط «أعمل حساب جديد» فوق. زرار «نسيت الباسورد» بيبعت لينك للإيميل المتسجل عندنا بس.</div>
     </form>
 
@@ -405,7 +408,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v29 · 31 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v30 · 32 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1450,6 +1453,13 @@ body.settings #mainPage{display:none}
     try { vStart(); } catch(e){}
   };
 
+  (function(){
+    var gb = document.getElementById('googleBtn');
+    if(!gb) return;
+    gb.hidden = !GOOGLE_ON;
+    gb.addEventListener('click', function(){ googleLogin(); });
+  })();
+
   document.getElementById('list').addEventListener('click', function(ev){
     var btn = ev.target.closest('[data-act]');
     if(!btn) return;
@@ -1945,6 +1955,13 @@ body.settings #mainPage{display:none}
   var SB_KEY = 'sb_publishable_q_zw7W5sWQbdXVBdY_fRiw_cYvVyEsQ';
   var SES = 'cloud-session-v1';
   var PHARM = null, USER = null, pendingName = '', refreshing = null;
+  /* الدخول بجوجل — بيتفعّل بعد ما يتحط Client ID/Secret في سوبابيز */
+  var GOOGLE_ON = false;
+  var OAUTH_LOGIN = false;
+  function googleLogin(){
+    var back = location.origin + location.pathname;
+    location.href = SB_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back);
+  }
 
   function sess(){ try { return JSON.parse(localStorage.getItem(SES) || 'null'); } catch(e){ return null; } }
   function setSess(s){ try { if(s) localStorage.setItem(SES, JSON.stringify(s)); else localStorage.removeItem(SES); } catch(e){} }
@@ -2105,6 +2122,7 @@ body.settings #mainPage{display:none}
       return api('/rest/v1/pharmacies?select=id,name&limit=1');
     }).then(function(rows){
       if(rows && rows.length){ PHARM = rows[0]; return PHARM; }
+      if(OAUTH_LOGIN){ var e0 = new Error('no_pharmacy'); e0.code = 'no_pharmacy'; throw e0; }
       var name = pendingName || 'صيدليتي';
       return api('/rest/v1/pharmacies', {method: 'POST', headers: {'Prefer': 'return=representation'}, body: [{name: name, owner: USER.id}]}).then(function(created){
         PHARM = created[0];
@@ -2254,7 +2272,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '29';
+  var APP_VERSION = '30';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2318,6 +2336,12 @@ body.settings #mainPage{display:none}
       setLastSync(Date.now());
       showMigrate();
     }).catch(function(err){
+      if(err && err.code === 'no_pharmacy'){
+        logout(); lock(); show('loginForm');
+        note('الدخول بجوجل فتح حساب جديد لسه مش مربوط بصيدليتك — ادخل بالإيميل والباسورد بتاعك وكل بياناتك زي ما هي.');
+        if(window.DIAG) DIAG.log('دخول جوجل', 'حساب جوجل مش مربوط بصيدلية');
+        return;
+      }
       var msg = String((err && err.message) || '');
       var expired = (err && err.status === 401) || /جلسة|JWT|jwt|token|refresh_token|invalid_grant|invalid claim/i.test(msg);
       if(expired){
@@ -2467,9 +2491,14 @@ body.settings #mainPage{display:none}
     if(!p.access_token) return false;
     setSess({access_token: p.access_token, refresh_token: p.refresh_token || '', token_type: p.token_type || 'bearer'});
     try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
-    unlock(); show('newpassForm');
-    note('اكتب الباسورد الجديد بتاعك');
-    return true;
+    if(p.type === 'recovery'){
+      unlock(); show('newpassForm');
+      note('اكتب الباسورد الجديد بتاعك');
+      return true;
+    }
+    /* رجوع من جوجل — نكمل دخول عادي، وممنوع نعمل صيدلية جديدة لحساب مش مربوط */
+    OAUTH_LOGIN = true;
+    return false;
   }
 
   window.CLOUD = {fromRow: fromRow, addEntry: addEntry, addEntries: addEntries, updateEntry: updateEntry, deleteEntry: deleteEntry, errText: errText, verify: verifySaved};
