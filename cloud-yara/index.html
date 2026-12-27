@@ -409,7 +409,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v33 · 35 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v34 · 36 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1455,14 +1455,6 @@ body.settings #mainPage{display:none}
     try { vStart(); } catch(e){}
   };
 
-  (function(){
-    var gb = document.getElementById('googleBtn');
-    if(!gb) return;
-    gb.hidden = !GOOGLE_ON;
-    gb.addEventListener('click', function(){ googleLogin(); });
-    var glb = document.getElementById('googleLinkBtn');
-    if(glb){ glb.hidden = !GOOGLE_ON; glb.addEventListener('click', function(){ googleLink(); }); }
-  })();
 
   document.getElementById('list').addEventListener('click', function(ev){
     var btn = ev.target.closest('[data-act]');
@@ -1983,6 +1975,15 @@ body.settings #mainPage{display:none}
       alert('مش قادر أبدأ ربط جوجل' + (m ? ' — ' + m : ' — جرّب تاني'));
     }).catch(function(){ alert('النت واقف — جرّب تاني لما يرجع'); });
   }
+
+  /* أزرار جوجل بتتربط هنا جوه نفس السكوب اللي فيه الدوال — قبل كده كانت في سكربت تاني
+     فكانت بتنادي دالة مش موجودة والزرار ميعملش حاجة */
+  (function(){
+    var gb = document.getElementById('googleBtn');
+    if(gb){ gb.hidden = !GOOGLE_ON; gb.addEventListener('click', function(){ googleLogin(); }); }
+    var glb = document.getElementById('googleLinkBtn');
+    if(glb){ glb.hidden = !GOOGLE_ON; glb.addEventListener('click', function(){ googleLink(); }); }
+  })();
 
   function sess(){ try { return JSON.parse(localStorage.getItem(SES) || 'null'); } catch(e){ return null; } }
   function setSess(s){ try { if(s) localStorage.setItem(SES, JSON.stringify(s)); else localStorage.removeItem(SES); } catch(e){} }
