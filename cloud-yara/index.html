@@ -370,6 +370,7 @@ body.settings #mainPage{display:none}
   <button class="tool-btn" id="importBtn">استيراد نسخة<span>استرجاع من ملف</span></button>
   <button class="tool-btn" id="photoBtn">صورة الصيدلية<span>من الكاميرا أو الصور</span></button>
   <button class="tool-btn" id="photoRemoveBtn">امسح صورة الصيدلية<span>ترجع الأيقونة الافتراضية</span></button>
+  <button class="tool-btn" id="googleLinkBtn" hidden>ربط الدخول بجوجل<span>تدخل بنفس الحساب من غير باسورد</span></button>
   <button class="tool-btn" id="securityBtn">الأمان<span>مين يقدر يشوف بياناتك</span></button>
   <button class="tool-btn" id="diagBtn">تشخيص<span>آخر الأخطاء اللي حصلت</span></button>
   <button class="tool-btn" id="logoutBtn">خروج من الحساب<span>تقفل الجلسة على الجهاز</span></button>
@@ -408,7 +409,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v31 · 33 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v32 · 34 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1458,6 +1459,8 @@ body.settings #mainPage{display:none}
     if(!gb) return;
     gb.hidden = !GOOGLE_ON;
     gb.addEventListener('click', function(){ googleLogin(); });
+    var glb = document.getElementById('googleLinkBtn');
+    if(glb){ glb.hidden = !GOOGLE_ON; glb.addEventListener('click', function(){ googleLink(); }); }
   })();
 
   document.getElementById('list').addEventListener('click', function(ev){
@@ -1961,6 +1964,23 @@ body.settings #mainPage{display:none}
   function googleLogin(){
     var back = location.origin + location.pathname;
     location.href = SB_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back);
+  }
+  /* ربط جوجل بحساب موجود — نفس الحساب ونفس البيانات */
+  function googleLink(){
+    var s = sess();
+    if(!s || !s.access_token){ alert('ادخل بالإيميل والباسورد الأول، وبعدين اربط جوجل'); return; }
+    var back = location.origin + location.pathname;
+    fetch(SB_URL + '/auth/v1/user/identities/authorize?skip_http_redirect=true', {
+      method: 'POST',
+      headers: {'apikey': SB_KEY, 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({provider: 'google', redirect_to: back})
+    }).then(function(r){
+      return r.text().then(function(t){ var d = null; try { d = JSON.parse(t); } catch(e){} return {ok: r.ok, d: d}; });
+    }).then(function(x){
+      if(x.ok && x.d && x.d.url){ location.href = x.d.url; return; }
+      var m = (x.d && (x.d.msg || x.d.message || x.d.error_description)) || '';
+      alert('مش قادر أبدأ ربط جوجل' + (m ? ' — ' + m : ' — جرّب تاني'));
+    }).catch(function(){ alert('النت واقف — جرّب تاني لما يرجع'); });
   }
 
   function sess(){ try { return JSON.parse(localStorage.getItem(SES) || 'null'); } catch(e){ return null; } }
