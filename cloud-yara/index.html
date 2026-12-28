@@ -409,7 +409,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v34 · 36 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v35 · 37 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1992,6 +1992,7 @@ body.settings #mainPage{display:none}
     var m = (err && err.message) || '';
     if(/Invalid login credentials/i.test(m)) return 'الإيميل أو الباسورد غلط';
     if(/already registered/i.test(m)) return 'الإيميل ده معمول بيه حساب قبل كده — جرّب تدخل';
+    if(/Signups not allowed|signup.*not allowed|Signups? disabled/i.test(m)) return 'التسجيل مقفول — التطبيق ده لصيدلية واحدة. لو عندك حساب، ادخل من «عندي حساب»';
     if(/Password should be at least/i.test(m)) return 'الباسورد قصير — ٦ حروف على الأقل';
     if(/For security purposes/i.test(m)) return 'استنى شوية وجرّب تاني';
     if(/Email not confirmed/i.test(m)) return 'الإيميل مش متأكد';
