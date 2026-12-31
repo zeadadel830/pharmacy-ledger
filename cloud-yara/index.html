@@ -298,7 +298,8 @@ body.settings #mainPage{display:none}
 
 <div class="monthline">
   <div class="mrow"><span>مبيعات الشهر</span><b id="monthIn">0</b><span class="delta" id="deltaIn"></span></div>
-  <div class="mrow"><span>مشتريات ومصروفات</span><b id="monthOut">0</b><span class="delta" id="deltaOut"></span></div>
+  <div class="mrow"><span>مشتريات الشهر</span><b id="monthPur">0</b><span class="delta" id="deltaPur"></span></div>
+  <div class="mrow"><span>مصروفات الشهر</span><b id="monthExp">0</b><span class="delta" id="deltaExp"></span></div>
 </div>
 <div class="deltanote" id="deltaNote" hidden>المقارنة مع الشهر اللي فات هتظهر أول ما يكون عندك حركات مسجّلة فيه</div>
 
@@ -409,7 +410,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v35 · 37 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v36 · 38 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -557,7 +558,6 @@ body.settings #mainPage{display:none}
     sheet.push([{v: 'إجمالي المبيعات', b: true}, {v: num(t.sales), b: true, nf: true}]);
     sheet.push([{v: 'إجمالي المشتريات', b: true}, {v: num(t.purchases), b: true, nf: true}]);
     sheet.push([{v: 'إجمالي المصروفات', b: true}, {v: num(t.expenses), b: true, nf: true}]);
-    sheet.push([{v: 'مشتريات + مصروفات', b: true}, {v: num(t.out), b: true, nf: true}]);
     sheet.push([{v: 'الباقي في الخزنة', b: true}, {v: num(t.net), b: true, nf: true}]);
     sheet.push([{v: 'عدد الحركات', b: true}, {v: rows.length}]);
 
@@ -726,16 +726,18 @@ body.settings #mainPage{display:none}
     var net = sum(monthList, isIn) - sum(monthList, function(e){ return !isIn(e); });
     var netEl = document.getElementById('monthNet');
     netEl.innerHTML = (net < 0 ? '−' : '') + money(Math.abs(net)) + ' <small>ج.م</small>';
-    document.getElementById('monthIn').textContent  = money(sum(monthList, isIn));
-    document.getElementById('monthOut').textContent = money(sum(monthList, function(e){ return !isIn(e); }));
+    var mTot = totalsOf(monthList);
+    document.getElementById('monthIn').textContent  = money(mTot.sales);
+    document.getElementById('monthPur').textContent = money(mTot.purchases);
+    document.getElementById('monthExp').textContent = money(mTot.expenses);
     var pKey = prevMonthKey(mKey);
     var prevList = state.entries.filter(function(e){ return monthKey(e.date) === pKey; });
     var hasPrev = prevList.length > 0;
-    var curIn = sum(monthList, isIn), curOut = sum(monthList, function(e){ return !isIn(e); });
-    var prevIn = sum(prevList, isIn), prevOut = sum(prevList, function(e){ return !isIn(e); });
-    document.getElementById('deltaIn').innerHTML  = hasPrev ? deltaHTML(curIn, prevIn, true, pKey) : '';
-    document.getElementById('deltaOut').innerHTML = hasPrev ? deltaHTML(curOut, prevOut, false, pKey) : '';
-    document.getElementById('deltaNet').innerHTML = hasPrev ? deltaHTML(curIn - curOut, prevIn - prevOut, true, pKey) : '';
+    var pTot = totalsOf(prevList);
+    document.getElementById('deltaIn').innerHTML  = hasPrev ? deltaHTML(mTot.sales, pTot.sales, true, pKey) : '';
+    document.getElementById('deltaPur').innerHTML = hasPrev ? deltaHTML(mTot.purchases, pTot.purchases, false, pKey) : '';
+    document.getElementById('deltaExp').innerHTML = hasPrev ? deltaHTML(mTot.expenses, pTot.expenses, false, pKey) : '';
+    document.getElementById('deltaNet').innerHTML = hasPrev ? deltaHTML(mTot.net, pTot.net, true, pKey) : '';
     document.getElementById('deltaNote').hidden = hasPrev;
 
     var rows = (state.view === 'today' ? todayList : monthList).slice().sort(function(a,b){
@@ -1645,7 +1647,8 @@ body.settings #mainPage{display:none}
     var rt = totalsOf(list);
     document.getElementById('rangeStats').innerHTML = statRow([
       {label: 'إجمالي المبيعات', value: money(rt.sales), cls: 'in'},
-      {label: 'مشتريات + مصروفات', value: money(rt.out), cls: 'out'},
+      {label: 'إجمالي المشتريات', value: money(rt.purchases), cls: 'out'},
+      {label: 'إجمالي المصروفات', value: money(rt.expenses), cls: 'out'},
       {label: 'الباقي في الخزنة', value: signedMoney(rt.net), cls: 'net'},
       {label: 'عدد الحركات', value: String(list.length), cls: ''}
     ]);
@@ -1738,8 +1741,8 @@ body.settings #mainPage{display:none}
     });
 
     if(isLast){
-      var bw = 620, bh = 210;
-      var bx = W - 64 - bw, by = Math.min(y + 46, H - 300);
+      var bw = 620, bh = 290;
+      var bx = W - 64 - bw, by = Math.min(y + 46, H - 380);
       ctx.fillStyle = '#f1f7f6'; ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2;
       rr(ctx, bx, by, bw, bh, 18); ctx.fill(); ctx.stroke();
       ctx.textAlign = 'right';
@@ -1748,11 +1751,15 @@ body.settings #mainPage{display:none}
       var ly = by + 52;
       ctx.fillText('إجمالي المبيعات', lx, ly);
       ctx.fillStyle = '#15803d'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.sales), vx, ly);
-      ly += 50;
+      ly += 46;
       ctx.fillStyle = '#0f172a'; ctx.font = 'bold 28px ' + PDF_FONT;
-      ctx.fillText('إجمالي المشتريات والمصروفات', lx, ly);
-      ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.out), vx, ly);
-      ly += 56;
+      ctx.fillText('إجمالي المشتريات', lx, ly);
+      ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.purchases), vx, ly);
+      ly += 46;
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 28px ' + PDF_FONT;
+      ctx.fillText('إجمالي المصروفات', lx, ly);
+      ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 28px ' + PDF_FONT; ctx.fillText(money(totals.expenses), vx, ly);
+      ly += 58;
       ctx.fillStyle = '#0f766e'; ctx.font = 'bold 32px ' + PDF_FONT;
       ctx.fillText('الباقي في الخزنة', lx, ly);
       ctx.fillText(signedMoney(totals.net), vx, ly);
@@ -1858,12 +1865,14 @@ body.settings #mainPage{display:none}
     var mKey = monthKey(todayISO());
     var list = state.entries.filter(function(e){ return monthKey(e.date) === mKey; });
     if(!list.length){ toast('مفيش حركات الشهر ده'); return; }
-    var cin = sum(list, isIn), cout = sum(list, function(e){ return !isIn(e); }), cnet = cin - cout;
+    var wt = totalsOf(list);
+    var cin = wt.sales, cout = wt.out, cnet = wt.net;
     var h1 = document.querySelector('header h1');
     var nm = h1 && h1.textContent ? h1.textContent.trim() : '';
     var lines = ['ملخص شهر ' + monthName(mKey) + (nm ? ' — ' + nm : ''),
       'مبيعات: ' + money(cin) + ' ج.م',
-      'مشتريات ومصروفات: ' + money(cout) + ' ج.م',
+      'مشتريات: ' + money(wt.purchases) + ' ج.م',
+      'مصروفات: ' + money(wt.expenses) + ' ج.م',
       'صافي: ' + (cnet < 0 ? '−' : '') + money(Math.abs(cnet)) + ' ج.م'];
     var pKey = prevMonthKey(mKey);
     var pl = state.entries.filter(function(e){ return monthKey(e.date) === pKey; });
@@ -1958,22 +1967,41 @@ body.settings #mainPage{display:none}
     var back = location.origin + location.pathname;
     location.href = SB_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back);
   }
-  /* ربط جوجل بحساب موجود — نفس الحساب ونفس البيانات */
+  /* ربط جوجل بحساب موجود — نفس الحساب ونفس البيانات.
+     بنشوف الأول: جوجل مربوط خلاص؟ لو مربوط منعملش حاجة، ولو مش مربوط بنحاول الربط. */
   function googleLink(){
     var s = sess();
     if(!s || !s.access_token){ alert('ادخل بالإيميل والباسورد الأول، وبعدين اربط جوجل'); return; }
+    fetch(SB_URL + '/auth/v1/user', {headers: {'apikey': SB_KEY, 'Authorization': 'Bearer ' + s.access_token}})
+      .then(function(r){ return r.json().catch(function(){ return null; }).then(function(d){ return {ok: r.ok, d: d}; }); })
+      .then(function(x){
+        var ids = (x.d && x.d.identities) || [];
+        var hasGoogle = ids.some(function(it){ return it && it.provider === 'google'; });
+        if(hasGoogle){
+          alert('جوجل مربوط بحسابك خلاص. مش محتاج الزرار ده — من شاشة الدخول اضغط «الدخول بحساب جوجل» واختار نفس الإيميل، وهتدخل على نفس الحساب بنفس بياناتك.');
+          return;
+        }
+        return startLink(s.access_token);
+      })
+      .catch(function(){ alert('النت واقف — جرّب تاني لما يرجع'); });
+  }
+  function startLink(token){
     var back = location.origin + location.pathname;
-    fetch(SB_URL + '/auth/v1/user/identities/authorize?skip_http_redirect=true', {
+    return fetch(SB_URL + '/auth/v1/user/identities/authorize?skip_http_redirect=true', {
       method: 'POST',
-      headers: {'apikey': SB_KEY, 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json'},
+      headers: {'apikey': SB_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
       body: JSON.stringify({provider: 'google', redirect_to: back})
     }).then(function(r){
       return r.text().then(function(t){ var d = null; try { d = JSON.parse(t); } catch(e){} return {ok: r.ok, d: d}; });
     }).then(function(x){
       if(x.ok && x.d && x.d.url){ location.href = x.d.url; return; }
       var m = (x.d && (x.d.msg || x.d.message || x.d.error_description)) || '';
+      if(/manual linking is disabled/i.test(m)){
+        alert('الربط المباشر مقفول من إعدادات السيرفر. مش محتاج تعمله — جوجل بيشتغل من شاشة الدخول على طول.');
+        return;
+      }
       alert('مش قادر أبدأ ربط جوجل' + (m ? ' — ' + m : ' — جرّب تاني'));
-    }).catch(function(){ alert('النت واقف — جرّب تاني لما يرجع'); });
+    });
   }
 
   /* أزرار جوجل بتتربط هنا جوه نفس السكوب اللي فيه الدوال — قبل كده كانت في سكربت تاني
