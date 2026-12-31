@@ -112,6 +112,9 @@ body.voice-open .toast{bottom:auto;top:calc(env(safe-area-inset-top, 0px) + 12px
 .rep-block{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
 .rep-head{font-size:15px;font-weight:700;margin-bottom:8px}
 .rep-sub{font-size:12px;color:var(--muted);margin:6px 2px 4px}
+.monthpick{display:flex;align-items:center;gap:8px;margin:12px 0 6px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.monthpick label{font-size:13px;color:var(--muted);white-space:nowrap}
+.monthpick select{flex:1;font-family:inherit;font-size:15px;font-weight:700;color:var(--ink);background:transparent;border:none;padding:4px;text-align:right;direction:rtl}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
 .stat{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .stat span{font-size:12px;color:var(--muted)}
@@ -296,6 +299,11 @@ body.settings #mainPage{display:none}
   </div>
 </section>
 
+<div class="monthpick">
+  <label for="monthPick">الشهر</label>
+  <select id="monthPick" aria-label="اختار الشهر"></select>
+</div>
+
 <div class="monthline">
   <div class="mrow"><span>مبيعات الشهر</span><b id="monthIn">0</b><span class="delta" id="deltaIn"></span></div>
   <div class="mrow"><span>مشتريات الشهر</span><b id="monthPur">0</b><span class="delta" id="deltaPur"></span></div>
@@ -410,7 +418,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v36 · 38 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v37 · 39 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -668,6 +676,7 @@ body.settings #mainPage{display:none}
   var TYPE_LABEL = {sale:'مبيعات', purchase:'مشتريات', expense:'مصروف'};
   var TYPE_ICON  = {sale:'↓', purchase:'↑', expense:'↑'};
   var state = {entries: load(), type:'sale', editingId:null, view:'today'};
+  var viewMonth = null; /* الشهر اللي بنعرضه — YYYY-MM */
 
   function load(){
     try {
@@ -715,12 +724,39 @@ body.settings #mainPage{display:none}
   }
   function isIn(e){ return e.type === 'sale'; }
 
+  function buildMonthOptions(){
+    var sel = document.getElementById('monthPick');
+    if(!sel) return;
+    var curKey = monthKey(todayISO());
+    var keys = {};
+    keys[curKey] = 1;
+    if(viewMonth) keys[viewMonth] = 1;
+    state.entries.forEach(function(e){ if(e.date) keys[monthKey(e.date)] = 1; });
+    var list = Object.keys(keys).sort().reverse();
+    var html = list.map(function(k){
+      var y = k.slice(0,4), m = Number(k.slice(5,7));
+      return '<option value="' + k + '">' + MONTHS[m-1] + ' ' + y + '</option>';
+    }).join('');
+    if(sel.getAttribute('data-sig') !== html){
+      sel.innerHTML = html;
+      sel.setAttribute('data-sig', html);
+    }
+    sel.value = viewMonth || curKey;
+  }
+
   function render(){
     var today = todayISO();
-    var mKey = monthKey(today);
+    var curKey = monthKey(today);
+    if(!viewMonth) viewMonth = curKey;
+    buildMonthOptions();
+    var mKey = viewMonth;
+    var isCur = (mKey === curKey);
     var monthList = state.entries.filter(function(e){ return monthKey(e.date) === mKey; });
     var todayList = state.entries.filter(function(e){ return e.date === today; });
 
+    document.getElementById('todayIn').parentElement.style.display  = isCur ? '' : 'none';
+    document.getElementById('todayOut').parentElement.style.display = isCur ? '' : 'none';
+    document.getElementById('tabToday').style.display = isCur ? '' : 'none';
     document.getElementById('todayIn').innerHTML  = money(sum(todayList, isIn)) + ' <small>ج.م</small>';
     document.getElementById('todayOut').innerHTML = money(sum(todayList, function(e){ return !isIn(e); })) + ' <small>ج.م</small>';
     var net = sum(monthList, isIn) - sum(monthList, function(e){ return !isIn(e); });
@@ -740,11 +776,12 @@ body.settings #mainPage{display:none}
     document.getElementById('deltaNet').innerHTML = hasPrev ? deltaHTML(mTot.net, pTot.net, true, pKey) : '';
     document.getElementById('deltaNote').hidden = hasPrev;
 
-    var rows = (state.view === 'today' ? todayList : monthList).slice().sort(function(a,b){
+    var useToday = (state.view === 'today') && isCur;
+    var rows = (useToday ? todayList : monthList).slice().sort(function(a,b){
       if(a.date === b.date) return (b.ts||0) - (a.ts||0);
       return a.date < b.date ? 1 : -1;
     });
-    document.getElementById('listTitle').textContent = state.view === 'today' ? 'حركات النهاردة' : 'حركات الشهر';
+    document.getElementById('listTitle').textContent = useToday ? 'حركات النهاردة' : 'حركات ' + MONTHS[Number(mKey.slice(5,7))-1] + ' ' + mKey.slice(0,4);
     document.getElementById('listCount').textContent = rows.length ? countLabel(rows.length) : '';
 
     var list = document.getElementById('list');
@@ -880,6 +917,7 @@ body.settings #mainPage{display:none}
       });
     }
     job.then(function(){
+      viewMonth = monthKey(date); /* نعرض الشهر اللي اتحفظت فيه الحركة */
       save(); resetForm(); render(); updateReports();
     }).catch(function(err){
       toast(CLOUD.errText(err));
@@ -1484,6 +1522,10 @@ body.settings #mainPage{display:none}
   });
   document.getElementById('cancelEdit').addEventListener('click', function(){ resetForm(); });
 
+  document.getElementById('monthPick').addEventListener('change', function(){
+    viewMonth = this.value || monthKey(todayISO());
+    render();
+  });
   document.getElementById('tabToday').addEventListener('click', function(){ setView('today'); });
   document.getElementById('tabMonth').addEventListener('click', function(){ setView('month'); });
   function setView(v){
