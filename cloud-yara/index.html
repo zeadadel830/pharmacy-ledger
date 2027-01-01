@@ -1049,33 +1049,60 @@ body.settings #mainPage{display:none}
       var removed = [];
 
       // ---------- التاريخ: أول حاجة، وبيتشال من الجملة قبل تحليل الأرقام ----------
+      /* سنة من رقمين: 26 → 2026، 50 → 2050 */
+      function fullYear(y){ y = +y; return y < 100 ? y + 2000 : y; }
+      /* التاريخ بأي ترتيب: 31/12/2026 · 2026/12/31 · 12/31/2026 · 31/12 · 31/12/26 */
+      function dateFromParts(a, b, c){
+        a = +a; b = +b;
+        var y = today.y, dNum, mNum, sw;
+        if (c !== null && c !== undefined && c !== '') {
+          c = +c;
+          if (String(a).length === 4 || a > 31) { y = fullYear(a); mNum = b; dNum = c; }  // 2026/12/31 — السنة الأول
+          else { y = fullYear(c); mNum = b; dNum = a; }                                   // 31/12/2026 — السنة الآخر
+          if (mNum > 12 && dNum <= 12) { sw = dNum; dNum = mNum; mNum = sw; }             // 12/31/2026
+        } else {
+          if (a > 12 && b <= 12) { dNum = a; mNum = b; }        // 16/12
+          else if (b > 12 && a <= 12) { dNum = b; mNum = a; }    // 12/16 يعني 16 ديسمبر
+          else { dNum = a; mNum = b; }                           // 14/12
+        }
+        return validDate(y, mNum, dNum);
+      }
       var m;
       m = work.match(/(\d{1,4})\s*[\/\-]\s*(\d{1,2})(?:\s*[\/\-]\s*(\d{2,4}))?/);
       if (m) {
-        var a1 = +m[1], b1 = +m[2], y1 = m[3] ? +m[3] : today.y;
-        if (y1 < 100) y1 += 2000;
-        var dNum, mNum;
-        if (m[3]) { dNum = a1; mNum = b1; }                        // 14/12/2026
-        else if (a1 > 12 && b1 <= 12) { dNum = a1; mNum = b1; }     // 16/12
-        else if (b1 > 12 && a1 <= 12) { dNum = b1; mNum = a1; }     // 12/16 يعني 16 ديسمبر
-        else { dNum = a1; mNum = b1; }                              // 14/12
-        var v1 = validDate(y1, mNum, dNum);
+        var v1 = dateFromParts(m[1], m[2], m[3]);
         if (v1) { out.date = iso(v1.y, v1.m, v1.d); out.dateSpoken = true; }
         else { out.issues.push('bad_date'); }
         removed.push(m[0]);
         work = work.replace(m[0], ' ');
       }
       if (!out.date) {
+        /* «يوم 31 12 2026» أو «يوم 31 12» — تاريخ من غير شرطة */
+        var sd = work.match(/(?:يوم|بتاريخ|تاريخ)\s+(\d{1,4})\s+(\d{1,2})(?:\s+(\d{2,4}))?(?!\s*\d)/);
+        if (sd) {
+          var v2 = dateFromParts(sd[1], sd[2], sd[3]);
+          if (v2) { out.date = iso(v2.y, v2.m, v2.d); out.dateSpoken = true; removed.push(sd[0]); work = work.replace(sd[0], ' '); }
+        }
+      }
+      if (!out.date) {
+        /* «31 ديسمبر 2026» أو «31 ديسمبر» أو «ديسمبر 31» — والسنة اللي اتقالت بتتحسب */
         var monthIdx = -1, monMatch = null;
         for (var i = 0; i < MONTHS.length; i++) {
-          var re = new RegExp('(\\d{1,2})?\\s*' + MONTHS[i] + '\\s*(\\d{1,2})?');
+          var re = new RegExp('(\\d{1,2})?\\s*' + MONTHS[i] + '(?:\\s+(\\d{2,4}))?');
           var mm = work.match(re);
           if (mm) { monthIdx = i + 1; monMatch = mm; break; }
         }
         if (monthIdx > 0) {
-          var dayNum = monMatch[1] ? +monMatch[1] : (monMatch[2] ? +monMatch[2] : today.d);
-          var v2 = validDate(today.y, monthIdx, dayNum);
-          if (v2) { out.date = iso(v2.y, v2.m, v2.d); out.dateSpoken = true; removed.push(monMatch[0]); work = work.replace(monMatch[0], ' '); }
+          var lead = monMatch[1] ? +monMatch[1] : null;
+          var tail = monMatch[2] ? +monMatch[2] : null;
+          var yNum = today.y, dayNum = lead || today.d;
+          if (tail !== null) {
+            if (String(monMatch[2]).length === 4 || tail > 31) yNum = fullYear(tail);   // 31 ديسمبر 2026
+            else if (lead) yNum = fullYear(tail);                                       // 31 ديسمبر 26
+            else dayNum = tail;                                                         // ديسمبر 31
+          }
+          var v3 = validDate(yNum, monthIdx, dayNum);
+          if (v3) { out.date = iso(v3.y, v3.m, v3.d); out.dateSpoken = true; removed.push(monMatch[0]); work = work.replace(monMatch[0], ' '); }
         }
       }
       if (!out.date) {
@@ -1087,14 +1114,14 @@ body.settings #mainPage{display:none}
       if (!out.date) {
         var dm = work.match(/يوم\s+(\d{1,2})(?!\s*[\d\/\-])/);
         if (dm) {
-          var v3 = validDate(today.y, today.m, +dm[1]);
-          if (v3) { out.date = iso(v3.y, v3.m, v3.d); out.dateSpoken = true; removed.push(dm[0]); work = work.replace(dm[0], ' '); }
+          var v5 = validDate(today.y, today.m, +dm[1]);
+          if (v5) { out.date = iso(v5.y, v5.m, v5.d); out.dateSpoken = true; removed.push(dm[0]); work = work.replace(dm[0], ' '); }
         } else {
           var words = work.trim().split(/\s+/);
           for (var w = 0; w < words.length; w++) {
             if ((words[w] === 'يوم' || words[w] === 'في') && UNITS[words[w + 1]] && UNITS[words[w + 1]] <= 31) {
-              var v4 = validDate(today.y, today.m, UNITS[words[w + 1]]);
-              if (v4) { out.date = iso(v4.y, v4.m, v4.d); out.dateSpoken = true; }
+              var v6 = validDate(today.y, today.m, UNITS[words[w + 1]]);
+              if (v6) { out.date = iso(v6.y, v6.m, v6.d); out.dateSpoken = true; }
               break;
             }
           }
@@ -1133,13 +1160,15 @@ body.settings #mainPage{display:none}
         });
       }
       var money = cands.filter(function (c) { return !c.invoice; });
-      // تاريخ من غير شرطة: «يوم 16 12» — آخر رقمين لو شكلهم يوم/شهر
+      // تاريخ من غير شرطة: «31 12 2026» أو «يوم 16 12» — آخر أرقام لو شكلهم يوم/شهر/سنة
+      if (!out.dateSpoken && money.length >= 3 && String(money[money.length - 1].raw).length === 4) {
+        var tail3 = money.slice(-3);
+        var sp3 = dateFromParts(tail3[0].val, tail3[1].val, tail3[2].val);
+        if (sp3) { out.date = iso(sp3.y, sp3.m, sp3.d); out.dateSpoken = true; money = money.slice(0, -3); }
+      }
       if (!out.dateSpoken && money.length >= 2) {
         var tail2 = money.slice(-2), x1 = tail2[0].val, x2 = tail2[1].val;
-        var sp = null;
-        if (x1 > 12 && x2 <= 12) sp = validDate(today.y, x2, x1);
-        else if (x2 > 12 && x1 <= 12) sp = validDate(today.y, x1, x2);
-        else sp = validDate(today.y, x2, x1);
+        var sp = dateFromParts(x1, x2, null);
         if (sp) { out.date = iso(sp.y, sp.m, sp.d); out.dateSpoken = true; money = money.slice(0, -2); }
       }
       // رقم اتقري متقطّع: «٢٤ ٨٠ جنيه» = ٢٤٨٠ (نفس الرقم اللي جنبه «جنيه»)
@@ -1208,12 +1237,6 @@ body.settings #mainPage{display:none}
       // ---------- تحقق ----------
       if (!out.amount || out.amount <= 0) out.issues.push('missing_amount');
       if (!out.type) out.issues.push('missing_type');
-      var dd = out.date.split('-').map(Number);
-      var dt = new Date(dd[0], dd[1] - 1, dd[2]);
-      var td = new Date(today.y, today.m - 1, today.d);
-      var diffDays = Math.round((dt - td) / 86400000);
-      if (diffDays > 2) out.issues.push('future_date');
-      if (diffDays < -400) out.issues.push('old_date');
 
       return out;
     }
@@ -2365,7 +2388,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '30';
+  var APP_VERSION = '31';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
