@@ -448,7 +448,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v39 · 41 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v40 · 42 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2485,7 +2485,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '33';
+  var APP_VERSION = '34';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2499,7 +2499,8 @@ body.settings #mainPage{display:none}
     if(!b) return;
     fetch('version.json?_=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
-      var newer = String(v.version) !== APP_VERSION;
+      /* المقارنة بأرقام: فيه تحديث بس لو اللي على السيرفر أعلى فعلاً */
+      var newer = Number(v.version) > Number(APP_VERSION);
       b.classList.toggle('red', newer);
       b.classList.toggle('green', !newer);
       var dot = document.getElementById('upDot');
@@ -2511,23 +2512,38 @@ body.settings #mainPage{display:none}
     }).catch(function(){});
   }
 
+  /* التحديث: نشيل الـ service worker والكاش، نجيب الملفات من الشبكة بالطول،
+     وبعدين reload مرة واحدة — عشان مفيش لوب «فيه تحديث» بعد التحديث */
   function refreshApp(){
     var b = document.getElementById('verRefresh');
     if(!b) return;
     if(!b.classList.contains('red')){
-      if(window.APP && window.APP.toast) window.APP.toast('انت على آخر نسخة (v' + APP_VERSION + ')');
+      if(window.APP && window.APP.toast) window.APP.toast('انت على آخر إصدار');
       checkVersion();
       return;
     }
-    if(window.APP && window.APP.toast) window.APP.toast('بيجيب النسخة الجديدة…');
+    if(window.APP && window.APP.toast) window.APP.toast('بنحدّث التطبيق…');
     b.classList.add('busy');
-    Promise.all(['index.html', 'version.json'].map(function(u){
-      return fetch(u, { cache: 'reload' }).catch(function(){ return null; });
-    })).then(function(){
-      if(navigator.serviceWorker && navigator.serviceWorker.getRegistration){
-        return navigator.serviceWorker.getRegistration().then(function(r){ return r ? r.update() : null; }).catch(function(){});
+    var step = Promise.resolve();
+    if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+      step = navigator.serviceWorker.getRegistrations().then(function(rs){
+        return Promise.all(rs.map(function(r){ return r.unregister().catch(function(){}); }));
+      }).catch(function(){});
+    }
+    step.then(function(){
+      if(window.caches && window.caches.keys){
+        return window.caches.keys().then(function(ks){
+          return Promise.all(ks.map(function(k){ return window.caches.delete(k); }));
+        }).catch(function(){});
       }
-    }).then(function(){ location.replace(location.pathname + '?v=' + Date.now()); });
+    }).then(function(){
+      return Promise.all([
+        fetch('version.json?_=' + Date.now(), { cache: 'no-store' }).catch(function(){ return null; }),
+        fetch('index.html?_=' + Date.now(), { cache: 'no-store' }).catch(function(){ return null; })
+      ]);
+    }).then(function(){
+      location.replace(location.pathname + '?t=' + Date.now());
+    });
   }
 
   /* الحركة متتحسبش محفوظة غير لما ترجع من السيرفر */
