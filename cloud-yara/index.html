@@ -843,7 +843,7 @@ body.settings #mainPage{display:none}
     var dayEl = root.querySelector('.dp-d'), monthEl = root.querySelector('.dp-m'), yearEl = root.querySelector('.dp-y');
     var now = new Date();
     var years = [];
-    for (var y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) years.push({v:y, l:y});
+    for (var y = now.getFullYear() - 30; y <= now.getFullYear() + 30; y++) years.push({v:y, l:y});
     fillSelect(monthEl, MONTHS.map(function(name, i){ return {v:i+1, l:name}; }), now.getMonth() + 1);
     fillSelect(yearEl, years, now.getFullYear());
 
