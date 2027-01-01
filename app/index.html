@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '41';
+  var BUILD = '42';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -271,7 +271,7 @@ body.settings #mainPage{display:none}
 </style>
 </head>
 <body class="locked">
-<div id="verChip" aria-hidden="true">v46</div>
+<div id="verChip" aria-hidden="true">v47</div>
 <div id="authScreen">
   <div class="auth-card">
     <div class="auth-logo" style="overflow:hidden;background:#0c4090"><img src="apple-touch-icon-180.png" alt="صيدلية دكتورة يارا خلف" style="width:100%;height:100%;object-fit:cover;display:block"></div>
@@ -494,7 +494,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v46 · 48 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v47 · 49 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -828,6 +828,14 @@ body.settings #mainPage{display:none}
     buildMonthOptions();
     var mKey = viewMonth;
     var isCur = (mKey === curKey);
+    /* التصدير والمشاركة (PDF/Excel/واتساب) بيتبعوا الشهر المختار */
+    if(typeof rpFrom !== 'undefined' && rpFrom && rpTo){
+      var mFrom = mKey + '-01';
+      var mTo = mKey + '-' + ('0' + daysInMonth(Number(mKey.slice(0,4)), Number(mKey.slice(5,7)))).slice(-2);
+      if(rpFrom.get() !== mFrom || rpTo.get() !== mTo){
+        rpFrom.set(mFrom); rpTo.set(mTo); updateReports();
+      }
+    }
     var monthList = state.entries.filter(function(e){ return monthKey(e.date) === mKey; });
     var todayList = state.entries.filter(function(e){ return e.date === today; });
 
@@ -2099,7 +2107,7 @@ body.settings #mainPage{display:none}
   });
 
   document.getElementById('waShareBtn').addEventListener('click', function(){
-    var mKey = monthKey(todayISO());
+    var mKey = viewMonth || monthKey(todayISO());
     var list = state.entries.filter(function(e){ return monthKey(e.date) === mKey; });
     if(!list.length){ toast('مفيش حركات الشهر ده'); return; }
     var wt = totalsOf(list);
@@ -2560,9 +2568,9 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '41';
+  var APP_VERSION = '42';
   /* رقم الإصدار الظاهر بيتكتب من الكود نفسه، مش قيمة متخزنة */
-  var VER_LABEL = 'v46';
+  var VER_LABEL = 'v47';
   (function(){
     var chip = document.getElementById('verChip');
     if(chip) chip.textContent = VER_LABEL;
