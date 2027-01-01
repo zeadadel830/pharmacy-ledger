@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '37';
+  var BUILD = '38';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -135,7 +135,7 @@ body.voice-open .toast{bottom:auto;top:calc(env(safe-area-inset-top, 0px) + 12px
 .tfbtn.tf-sale[aria-selected="true"]{background:#15803d;border-color:#15803d}
 .tfbtn.tf-purchase[aria-selected="true"]{background:#b91c1c;border-color:#b91c1c}
 .tfbtn.tf-expense[aria-selected="true"]{background:#b45309;border-color:#b45309}
-.listtotal{font-size:12px;color:var(--muted);margin:8px 4px 0;text-align:right}
+.listtotal{font-size:12px;color:var(--muted);margin:10px 4px 0;text-align:right;line-height:1.8}
 .listtotal b{color:var(--ink);font-variant-numeric:tabular-nums}
 .tabs{display:flex;gap:6px;background:#e9eef2;padding:4px;border-radius:12px;margin:14px 0 0}
 .tab{flex:1;border:none;background:transparent;font-family:inherit;font-size:14px;padding:9px;border-radius:9px;color:var(--muted);cursor:pointer;font-weight:600}
@@ -421,8 +421,8 @@ body.settings #mainPage{display:none}
   <button type="button" class="tfbtn tf-expense" data-f="expense" aria-selected="false">مصروفات</button>
 </div>
 
-<ul class="list" id="list"></ul>
 <div class="listtotal" id="listTotal" hidden></div>
+<ul class="list" id="list"></ul>
 
 <div class="section-title"><span>التقارير</span><span class="hint">من الحركات المسجّلة على السيرفر</span></div>
 <div class="report">
@@ -489,7 +489,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v43 · 45 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v44 · 46 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2553,7 +2553,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '37';
+  var APP_VERSION = '38';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
