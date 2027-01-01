@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '39';
+  var BUILD = '40';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -65,6 +65,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;ma
 .card.net{grid-column:1 / -1;background:var(--brand);border-color:var(--brand);color:#fff}
 .card.net .label{color:#c7e7e3}
 .card.net .val{color:#fff}
+#verChip{position:fixed;bottom:6px;left:8px;font-size:10px;line-height:1;color:#94a3b8;background:rgba(255,255,255,.9);border:1px solid #e2e8f0;border-radius:8px;padding:3px 6px;z-index:60;pointer-events:none;font-variant-numeric:tabular-nums}
 .monthline{margin-top:8px;font-size:14px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 13px;display:grid;grid-template-columns:1fr 1fr;gap:7px 16px}
 .mrow.rem{padding-top:4px;border-top:1px dashed var(--line);grid-column:1 / -1}
 .mrow.rem b{color:#0f766e;font-size:17px;font-weight:800}
@@ -270,6 +271,7 @@ body.settings #mainPage{display:none}
 </style>
 </head>
 <body class="locked">
+<div id="verChip" aria-hidden="true">v46</div>
 <div id="authScreen">
   <div class="auth-card">
     <div class="auth-logo" style="overflow:hidden;background:#0c4090"><img src="apple-touch-icon-180.png" alt="صيدلية دكتورة يارا خلف" style="width:100%;height:100%;object-fit:cover;display:block"></div>
@@ -360,7 +362,7 @@ body.settings #mainPage{display:none}
   <div class="mrow"><span>مبيعات الشهر</span><b id="monthIn">0</b><span class="delta" id="deltaIn"></span></div>
   <div class="mrow"><span>مشتريات الشهر</span><b id="monthPur">0</b><span class="delta" id="deltaPur"></span></div>
   <div class="mrow"><span>مصروفات الشهر</span><b id="monthExp">0</b><span class="delta" id="deltaExp"></span></div>
-  <div class="mrow rem"><span>الباقي في الخزنة</span><b id="monthRemain">0</b></div>
+  <div class="mrow rem"><span>الإجمالي</span><b id="monthRemain">0</b></div>
 </div>
 <div class="deltanote" id="deltaNote" hidden>المقارنة مع الشهر اللي فات هتظهر أول ما يكون عندك حركات مسجّلة فيه</div>
 
@@ -492,7 +494,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v45 · 47 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v46 · 48 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2558,7 +2560,14 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '39';
+  var APP_VERSION = '40';
+  /* رقم الإصدار اللي بيتعرض بيتكتب من الكود نفسه، مش قيمة متخزنة */
+  (function(){
+    var chip = document.getElementById('verChip');
+    if(chip) chip.textContent = 'v' + APP_VERSION;
+    var vb = document.getElementById('verBadge');
+    if(vb) vb.textContent = 'v' + APP_VERSION + ' · ' + APP_VERSION + ' تعديل';
+  })();
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
