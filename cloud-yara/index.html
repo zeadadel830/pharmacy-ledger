@@ -112,6 +112,20 @@ body.voice-open .toast{bottom:auto;top:calc(env(safe-area-inset-top, 0px) + 12px
 .rep-block{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
 .rep-head{font-size:15px;font-weight:700;margin-bottom:8px}
 .rep-sub{font-size:12px;color:var(--muted);margin:6px 2px 4px}
+.dupmask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:120}
+.dupmask[hidden]{display:none}
+.dupcard{background:#fff;border-radius:18px;max-width:420px;width:100%;padding:16px 16px 14px;box-shadow:0 18px 40px rgba(15,23,42,.25)}
+.duphead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.duphead b{font-size:17px;color:var(--ink)}
+.duphead button{border:none;background:#eef2f5;color:var(--muted);width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer;font-family:inherit}
+.dupbody{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.9;color:var(--ink)}
+.dupbody .dl{color:var(--muted);font-size:12px}
+.dupbody b{font-variant-numeric:tabular-nums}
+.dupnote{font-size:12px;color:var(--muted);margin:10px 2px 0;line-height:1.7}
+.dupbtns{display:flex;gap:8px;margin-top:12px}
+.dupbtns button{flex:1;font-family:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px;cursor:pointer;border:1px solid transparent}
+.dupadd{background:#0f766e;color:#fff}
+.dupcancel{background:#fff;border-color:var(--line);color:var(--ink)}
 .monthpick{display:flex;align-items:center;gap:8px;margin:12px 0 6px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .monthpick label{font-size:13px;color:var(--muted);white-space:nowrap}
 .monthpick select{flex:1;font-family:inherit;font-size:15px;font-weight:700;color:var(--ink);background:transparent;border:none;padding:4px;text-align:right;direction:rtl}
@@ -201,7 +215,11 @@ body.locked > *:not(#authScreen){display:none !important}
 .diag-clear{background:#fff;color:#b91c1c;border:1.5px solid #fca5a5}
 
 .gear{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:12px;padding:6px 9px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;flex:0 0 auto}
+.gear{position:relative}
 .gear:active{transform:scale(.97)}
+.updot{position:absolute;top:5px;left:7px;width:11px;height:11px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 2px var(--card);animation:uppulse 1.6s ease-in-out infinite}
+.updot[hidden]{display:none}
+@keyframes uppulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.25);opacity:.85}}
 body.settings #mainPage{display:none}
 #settingsPage[hidden]{display:none}
 .settings-head{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
@@ -266,7 +284,7 @@ body.settings #mainPage{display:none}
       <div class="lastsync" id="lastSync"></div>
     </div>
   </div>
-  <button type="button" id="settingsBtn" class="gear" aria-label="الإعدادات">⚙️<span>الإعدادات</span></button>
+  <button type="button" id="settingsBtn" class="gear" aria-label="الإعدادات">⚙️<span>الإعدادات</span><i class="updot" id="upDot" hidden></i></button>
 </header>
 
 <div class="syncfail" id="syncFail" hidden>
@@ -346,6 +364,18 @@ body.settings #mainPage{display:none}
   <button class="cancel" type="button" id="cancelEdit" hidden>إلغاء التعديل</button>
 </form>
 
+<div class="dupmask" id="dupMask" hidden>
+  <div class="dupcard" role="dialog" aria-modal="true" aria-labelledby="dupTitle">
+    <div class="duphead"><b id="dupTitle">الحركة دي متسجلة قبل كده</b><button type="button" id="dupX" aria-label="إلغاء">✕</button></div>
+    <div class="dupbody" id="dupBody"></div>
+    <div class="dupnote">لو دي حركة تانية فعلًا، اضغط «أضفها برضه». لو كتبتها بالغلط، اضغط «إلغاء».</div>
+    <div class="dupbtns">
+      <button type="button" class="dupadd" id="dupAdd">أضفها برضه</button>
+      <button type="button" class="dupcancel" id="dupCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div class="section-title"><span id="listTitle">حركات النهاردة</span><span class="hint" id="listCount"></span></div>
 <div class="tabs" role="tablist">
   <button class="tab" id="tabToday" role="tab" aria-selected="true">النهاردة</button>
@@ -418,7 +448,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v38 · 40 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v39 · 41 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -894,12 +924,69 @@ body.settings #mainPage{display:none}
     setType('sale');
   }
 
+  /* ===== تنبيه التكرار ===== */
+  function dupMatches(type, amount, date, note){
+    var n = String(note || '').trim();
+    var a = Number(amount) || 0;
+    return state.entries.filter(function(e){
+      if(!e) return false;
+      if(e.date !== date) return false;
+      if(e.type === type && Number(e.amount) === a) return true;
+      var en = String(e.note || '').trim();
+      return !!(n && en && n === en);
+    });
+  }
+  var dupOnAdd = null, dupOnCancel = null;
+  function closeDup(){
+    var m = document.getElementById('dupMask');
+    if(m) m.hidden = true;
+    dupOnAdd = null; dupOnCancel = null;
+  }
+  function askDup(match, onAdd, onCancel){
+    var m = document.getElementById('dupMask'), b = document.getElementById('dupBody');
+    if(!m || !b){ if(onAdd) onAdd(); return; }
+    dupOnAdd = onAdd || null;
+    dupOnCancel = onCancel || null;
+    b.innerHTML = '<div><span class="dl">النوع</span> · <b>' + esc(TYPE_LABEL[match.type] || match.type) + '</b></div>' +
+      '<div><span class="dl">المبلغ</span> · <b>' + money(match.amount) + ' ج.م</b></div>' +
+      '<div><span class="dl">التاريخ</span> · <b>' + match.date.split('-').reverse().join('/') + '</b></div>' +
+      (match.note && match.note.trim() ? '<div><span class="dl">الملاحظة</span> · <b>' + esc(match.note.trim()) + '</b></div>' : '');
+    m.hidden = false;
+    var add = document.getElementById('dupAdd');
+    if(add) add.focus();
+  }
+  (function(){
+    var m = document.getElementById('dupMask');
+    if(!m) return;
+    document.getElementById('dupAdd').addEventListener('click', function(){
+      var fn = dupOnAdd; closeDup(); if(fn) fn();
+    });
+    document.getElementById('dupCancel').addEventListener('click', function(){
+      var fn = dupOnCancel; closeDup(); if(fn) fn();
+    });
+    document.getElementById('dupX').addEventListener('click', function(){
+      var fn = dupOnCancel; closeDup(); if(fn) fn();
+    });
+    m.addEventListener('click', function(ev){ if(ev.target === m){ var fn = dupOnCancel; closeDup(); if(fn) fn(); } });
+  })();
+
   document.getElementById('entryForm').addEventListener('submit', function(ev){
     ev.preventDefault();
     var amount = Number(document.getElementById('amount').value);
     if(!amount || amount <= 0){ toast('اكتب المبلغ الأول'); return; }
     var note = document.getElementById('note').value.trim();
     var date = dateEntry.get() || todayISO();
+    /* مش بنمنع — بنسأله بس. التعديل مش محتاج سؤال. */
+    if(!state.editingId){
+      var dups = dupMatches(state.type, amount, date, note);
+      if(dups.length){
+        askDup(dups[0], doSave, function(){ toast('اتلغت — مفيش حاجة اتسجلت'); });
+        return;
+      }
+    }
+    doSave();
+
+    function doSave(){
     var btn = document.getElementById('saveBtn');
     btn.disabled = true;
     var job;
@@ -922,6 +1009,7 @@ body.settings #mainPage{display:none}
     }).catch(function(err){
       toast(CLOUD.errText(err));
     }).then(function(){ btn.disabled = false; });
+    }
   });
 
   // ===== إدخال بالصوت =====
@@ -1371,6 +1459,15 @@ body.settings #mainPage{display:none}
 
   function vCommit(r){
     if(!r || !r.type || !(r.amount > 0)){ toast('لسه ناقص — كمّل المبلغ والنوع'); return; }
+    var dups = dupMatches(r.type, r.amount, r.date, r.note || '');
+    if(dups.length){
+      askDup(dups[0], function(){ vSaveNow(r); }, function(){ vHidePreview(); vReset('اتلغت — مفيش حاجة اتسجلت'); });
+      return;
+    }
+    vSaveNow(r);
+  }
+
+  function vSaveNow(r){
     var label = TYPE_LABEL[r.type] || r.type;
     vHidePreview();
     CLOUD.addEntry({type:r.type, amount:r.amount, note:(r.note || ''), entry_date:r.date}).then(function(row){
@@ -2388,7 +2485,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '31';
+  var APP_VERSION = '32';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
@@ -2405,6 +2502,8 @@ body.settings #mainPage{display:none}
       var newer = String(v.version) !== APP_VERSION;
       b.classList.toggle('red', newer);
       b.classList.toggle('green', !newer);
+      var dot = document.getElementById('upDot');
+      if(dot) dot.hidden = !newer;
       b.title = newer ? ('فيه نسخة أحدث (' + v.version + ') — دوس للتحديث') : ('انت على آخر نسخة (' + APP_VERSION + ')');
       var st = document.getElementById('verState');
       if(st) st.textContent = newer ? 'فيه نسخة أحدث — دوس' : 'آخر نسخة';
