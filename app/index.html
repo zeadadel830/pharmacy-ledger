@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '36';
+  var BUILD = '37';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -129,6 +129,14 @@ li.row{background:var(--card);border:1px solid var(--line);border-radius:14px;pa
 .toast{position:fixed;bottom:24px;right:50%;transform:translateX(50%);background:#0f172a;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.show{opacity:1}
 body.voice-open .toast{bottom:auto;top:calc(env(safe-area-inset-top, 0px) + 12px)}
+.typefilter{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 0}
+.tfbtn{border:1px solid var(--line);background:#fff;color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:9px 4px;border-radius:11px;cursor:pointer}
+.tfbtn[aria-selected="true"]{background:#0f766e;border-color:#0f766e;color:#fff}
+.tfbtn.tf-sale[aria-selected="true"]{background:#15803d;border-color:#15803d}
+.tfbtn.tf-purchase[aria-selected="true"]{background:#b91c1c;border-color:#b91c1c}
+.tfbtn.tf-expense[aria-selected="true"]{background:#b45309;border-color:#b45309}
+.listtotal{font-size:12px;color:var(--muted);margin:8px 4px 0;text-align:right}
+.listtotal b{color:var(--ink);font-variant-numeric:tabular-nums}
 .tabs{display:flex;gap:6px;background:#e9eef2;padding:4px;border-radius:12px;margin:14px 0 0}
 .tab{flex:1;border:none;background:transparent;font-family:inherit;font-size:14px;padding:9px;border-radius:9px;color:var(--muted);cursor:pointer;font-weight:600}
 .tab[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
@@ -405,7 +413,16 @@ body.settings #mainPage{display:none}
   <button class="tab" id="tabToday" role="tab" aria-selected="true">النهاردة</button>
   <button class="tab" id="tabMonth" role="tab" aria-selected="false">الشهر كله</button>
 </div>
+
+<div class="typefilter" id="typeFilter" role="group" aria-label="فلتر النوع">
+  <button type="button" class="tfbtn" data-f="all" aria-selected="true">عرض الكل</button>
+  <button type="button" class="tfbtn tf-sale" data-f="sale" aria-selected="false">مبيعات</button>
+  <button type="button" class="tfbtn tf-purchase" data-f="purchase" aria-selected="false">مشتريات</button>
+  <button type="button" class="tfbtn tf-expense" data-f="expense" aria-selected="false">مصروفات</button>
+</div>
+
 <ul class="list" id="list"></ul>
+<div class="listtotal" id="listTotal" hidden></div>
 
 <div class="section-title"><span>التقارير</span><span class="hint">من الحركات المسجّلة على السيرفر</span></div>
 <div class="report">
@@ -472,7 +489,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v42 · 44 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v43 · 45 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -731,6 +748,7 @@ body.settings #mainPage{display:none}
   var TYPE_ICON  = {sale:'↓', purchase:'↑', expense:'↑'};
   var state = {entries: load(), type:'sale', editingId:null, view:'today'};
   var viewMonth = null; /* الشهر اللي بنعرضه — YYYY-MM */
+  var viewType = 'all';   /* فلتر النوع: all | sale | purchase | expense */
 
   function load(){
     try {
@@ -831,16 +849,36 @@ body.settings #mainPage{display:none}
     document.getElementById('deltaNote').hidden = hasPrev;
 
     var useToday = (state.view === 'today') && isCur;
-    var rows = (useToday ? todayList : monthList).slice().sort(function(a,b){
+    var periodRows = (useToday ? todayList : monthList);
+    var rows = (viewType === 'all' ? periodRows : periodRows.filter(function(e){ return e.type === viewType; })).slice().sort(function(a,b){
       if(a.date === b.date) return (b.ts||0) - (a.ts||0);
       return a.date < b.date ? 1 : -1;
     });
-    document.getElementById('listTitle').textContent = useToday ? 'حركات النهاردة' : 'حركات ' + MONTHS[Number(mKey.slice(5,7))-1] + ' ' + mKey.slice(0,4);
+    /* الزرار المختار يبان متحدد */
+    Array.prototype.forEach.call(document.querySelectorAll('#typeFilter .tfbtn'), function(btn){
+      btn.setAttribute('aria-selected', btn.getAttribute('data-f') === viewType ? 'true' : 'false');
+    });
+    var titleBase = useToday ? 'حركات النهاردة' : 'حركات ' + MONTHS[Number(mKey.slice(5,7))-1] + ' ' + mKey.slice(0,4);
+    document.getElementById('listTitle').textContent = titleBase + (viewType === 'all' ? '' : ' · ' + TYPE_LABEL[viewType]);
     document.getElementById('listCount').textContent = rows.length ? countLabel(rows.length) : '';
+
+    var totalEl = document.getElementById('listTotal');
+    if(totalEl){
+      if(viewType === 'all'){
+        var pt = totalsOf(periodRows);
+        totalEl.hidden = false;
+        totalEl.innerHTML = 'المعروض: ' + countLabel(periodRows.length) + ' — مبيعات <b>' + money(pt.sales) + '</b> · مشتريات <b>' + money(pt.purchases) + '</b> · مصروفات <b>' + money(pt.expenses) + '</b> · الصافي <b>' + signedMoney(pt.net) + '</b>';
+      } else {
+        var shown = 0;
+        periodRows.forEach(function(e){ if(e.type === viewType) shown += Number(e.amount) || 0; });
+        totalEl.hidden = false;
+        totalEl.innerHTML = 'إجمالي المعروض (' + TYPE_LABEL[viewType] + '): <b>' + money(shown) + ' ج.م</b> · ' + countLabel(rows.length);
+      }
+    }
 
     var list = document.getElementById('list');
     if(!rows.length){
-      list.innerHTML = '<li class="empty">مفيش حركات لسه — ابدأ بسجّل أول حركة فوق.</li>';
+      list.innerHTML = '<li class="empty">' + (viewType === 'all' ? 'مفيش حركات لسه — ابدأ بسجّل أول حركة فوق.' : 'مفيش حركات من النوع ده في الفترة دي.') + '</li>';
       return;
     }
     list.innerHTML = rows.map(function(e){
@@ -1669,6 +1707,12 @@ body.settings #mainPage{display:none}
   document.getElementById('monthPick').addEventListener('change', function(){
     viewMonth = this.value || monthKey(todayISO());
     render();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#typeFilter .tfbtn'), function(btn){
+    btn.addEventListener('click', function(){
+      viewType = btn.getAttribute('data-f') || 'all';
+      render();
+    });
   });
   document.getElementById('tabToday').addEventListener('click', function(){ setView('today'); });
   document.getElementById('tabMonth').addEventListener('click', function(){ setView('month'); });
@@ -2509,7 +2553,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '36';
+  var APP_VERSION = '37';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
