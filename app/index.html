@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '40';
+  var BUILD = '41';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -2560,13 +2560,12 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '40';
-  /* رقم الإصدار اللي بيتعرض بيتكتب من الكود نفسه، مش قيمة متخزنة */
+  var APP_VERSION = '41';
+  /* رقم الإصدار الظاهر بيتكتب من الكود نفسه، مش قيمة متخزنة */
+  var VER_LABEL = 'v46';
   (function(){
     var chip = document.getElementById('verChip');
-    if(chip) chip.textContent = 'v' + APP_VERSION;
-    var vb = document.getElementById('verBadge');
-    if(vb) vb.textContent = 'v' + APP_VERSION + ' · ' + APP_VERSION + ' تعديل';
+    if(chip) chip.textContent = VER_LABEL;
   })();
   function syncState(state){
     var b = document.getElementById('verRefresh');
