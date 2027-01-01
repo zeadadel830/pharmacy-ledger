@@ -21,7 +21,7 @@ a{display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-w
 <script>
 (function(){
   var target = '../app/';
-  function go(){ location.replace(target); }
+  function go(){ location.replace(target + (location.hash || '') + (location.search || '')); }
   try{
     var p = Promise.resolve();
     if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
