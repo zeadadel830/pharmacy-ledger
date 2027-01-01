@@ -3,8 +3,10 @@
 <head>
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
+/* رقم واحد لكل حاجة: عدد التعديلات. بيتكبر واحد مع كل تعديل. */
+window.EDIT_COUNT = '51';
 (function(){
-  var BUILD = '43';
+  var BUILD = window.EDIT_COUNT;
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -278,7 +280,7 @@ body.settings #mainPage{display:none}
 </style>
 </head>
 <body class="locked">
-<div id="verChip" aria-hidden="true">v48</div>
+<div id="verChip" aria-hidden="true">51</div>
 <div id="authScreen">
   <div class="auth-card">
     <div class="auth-logo" style="overflow:hidden;background:#0c4090"><img src="apple-touch-icon-180.png" alt="صيدلية دكتورة يارا خلف" style="width:100%;height:100%;object-fit:cover;display:block"></div>
@@ -508,7 +510,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v48 · 50 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">التعديلات <b id="verBadge">51</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -2592,12 +2594,15 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '43';
-  /* رقم الإصدار الظاهر بيتكتب من الكود نفسه، مش قيمة متخزنة */
-  var VER_LABEL = 'v48';
+  /* رقم واحد بس: عدد التعديلات — هو نفسه في الشارة وفي الإعدادات وفي version.json */
+  var EDIT_COUNT = String(window.EDIT_COUNT);
+  var APP_VERSION = EDIT_COUNT;
+  var VER_LABEL = EDIT_COUNT;
   (function(){
     var chip = document.getElementById('verChip');
     if(chip) chip.textContent = VER_LABEL;
+    var badge = document.getElementById('verBadge');
+    if(badge) badge.textContent = VER_LABEL;
   })();
   function syncState(state){
     var b = document.getElementById('verRefresh');
@@ -2905,7 +2910,7 @@ body.settings #mainPage{display:none}
       var d = new Date(x.t);
       return stamp(d) + ' | ' + x.op + ' | ' + (x.on ? 'online' : 'offline') + ' | ' + x.msg;
     });
-    var txt = 'تشخيص حسابات الصيدلية — v' + (window.APP_VERSION || '') + '\n' + (lines.length ? lines.join('\n') : 'مفيش أخطاء');
+    var txt = 'تشخيص حسابات الصيدلية — ' + (window.APP_VERSION || '') + '\n' + (lines.length ? lines.join('\n') : 'مفيش أخطاء');
     var done = function(ok){
       if(window.APP && window.APP.toast) window.APP.toast(ok ? 'اتنسخ — ابعته لزياد' : 'مش قادر أنسخ — علّق وانسخ');
     };
