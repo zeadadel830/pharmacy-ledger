@@ -4,7 +4,7 @@
 <script>
 /* تحديث ذاتي: لو فيه نسخة أحدث على السيرفر، نشيل الـ service worker والكاش ونعمل reload مرة واحدة */
 (function(){
-  var BUILD = '38';
+  var BUILD = '39';
   try{
     fetch('version.json?_=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
       if(!v || !v.version) return;
@@ -65,7 +65,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;ma
 .card.net{grid-column:1 / -1;background:var(--brand);border-color:var(--brand);color:#fff}
 .card.net .label{color:#c7e7e3}
 .card.net .val{color:#fff}
-.monthline{margin-top:8px;font-size:14px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.monthline{margin-top:8px;font-size:14px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 13px;display:grid;grid-template-columns:1fr 1fr;gap:7px 16px}
+.mrow.rem{padding-top:4px;border-top:1px dashed var(--line);grid-column:1 / -1}
+.mrow.rem b{color:#0f766e;font-size:17px;font-weight:800}
 .mrow{display:flex;align-items:baseline;gap:5px}
 .monthline b{color:var(--ink);font-variant-numeric:tabular-nums}
 .section-title{display:flex;align-items:center;justify-content:space-between;margin:14px 2px 7px;font-size:15px;font-weight:700}
@@ -358,6 +360,7 @@ body.settings #mainPage{display:none}
   <div class="mrow"><span>مبيعات الشهر</span><b id="monthIn">0</b><span class="delta" id="deltaIn"></span></div>
   <div class="mrow"><span>مشتريات الشهر</span><b id="monthPur">0</b><span class="delta" id="deltaPur"></span></div>
   <div class="mrow"><span>مصروفات الشهر</span><b id="monthExp">0</b><span class="delta" id="deltaExp"></span></div>
+  <div class="mrow rem"><span>الباقي في الخزنة</span><b id="monthRemain">0</b></div>
 </div>
 <div class="deltanote" id="deltaNote" hidden>المقارنة مع الشهر اللي فات هتظهر أول ما يكون عندك حركات مسجّلة فيه</div>
 
@@ -489,7 +492,7 @@ body.settings #mainPage{display:none}
   </ul>
   <div class="rep-sub">نسيت الباسورد؟ من شاشة الدخول اضغط «نسيت الباسورد» وهيوصلك لينك على إيميلك.</div>
 </div>
-  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v44 · 46 تعديل</b></div>
+  <div class="ver-line" style="margin-top:14px">الإصدار <b id="verBadge">v45 · 47 تعديل</b></div>
 </div>
 <input type="file" id="photoFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -838,6 +841,8 @@ body.settings #mainPage{display:none}
     document.getElementById('monthIn').textContent  = money(mTot.sales);
     document.getElementById('monthPur').textContent = money(mTot.purchases);
     document.getElementById('monthExp').textContent = money(mTot.expenses);
+    var remEl = document.getElementById('monthRemain');
+    if(remEl) remEl.textContent = signedMoney(mTot.net) + ' ج.م';
     var pKey = prevMonthKey(mKey);
     var prevList = state.entries.filter(function(e){ return monthKey(e.date) === pKey; });
     var hasPrev = prevList.length > 0;
@@ -2553,7 +2558,7 @@ body.settings #mainPage{display:none}
     }).then(function(){ if(btn) btn.disabled = false; }, function(){ if(btn) btn.disabled = false; });
   }
 
-  var APP_VERSION = '38';
+  var APP_VERSION = '39';
   function syncState(state){
     var b = document.getElementById('verRefresh');
     var f = document.getElementById('syncFail');
